@@ -15,6 +15,12 @@ Another domain needs its DNS on Cloudflare (the registrar can be any); for a fre
 set `workers_dev` to true. To leave, publish `build/site` elsewhere: only `_headers`
 and `wrangler.jsonc` are specific to Cloudflare, and the Caddyfile here holds the same headers.
 
+`www.hemorook.com` redirects to it through a second, tiny Worker, published once:
+
+    bunx wrangler deploy --config www/wrangler.jsonc
+
+"Always Use HTTPS" is switched on by hand in the dashboard, under SSL/TLS, Edge Certificates.
+
 ## The bot's server
 
 Ubuntu 24.04, as root. The domain's A/AAAA records must already point to the server, with ports 80 and 443 open:

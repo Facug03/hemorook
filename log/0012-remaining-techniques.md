@@ -1,5 +1,5 @@
 ---
-title: Test the other ten search techniques
+title: Test the last three search techniques
 date: 2026-12-27
 area: search
 status: open
@@ -11,7 +11,7 @@ They were added because they work in other engines. That does not prove they wor
 
 ## What we tried
 
-The same on and off match for each: futility, exchange pruning, singular extensions, continuation and correction history, internal reductions, history pruning, razoring, probcut and capture history.
+The same on and off match for each: razoring, probcut and capture history.
 
 ## Result
 
