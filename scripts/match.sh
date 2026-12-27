@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
-# Usage: scripts/match.sh ENGINE_A ENGINE_B [ROUNDS] [extra cutechess-cli arguments]
-# Plays paired openings, colours reversed. TC and CONCURRENCY come from the environment.
+# Usage: scripts/match.sh ENGINE_A ENGINE_B [PAIRS] [extra fastchess arguments]
+# Every opening is played twice, colours reversed. TC, HASH and CONCURRENCY come from the environment.
+# Keep CONCURRENCY below the core count: an overloaded machine loses games on time, not on merit.
 set -euo pipefail
-A="$1"; B="$2"; ROUNDS="${3:-100}"; shift $(( $# < 3 ? $# : 3 ))
-CUTE="${CUTECHESS:-$(command -v cutechess-cli || echo "$HOME/Projects/cutechess/build/cutechess-cli")}"
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-mkdir -p "$ROOT/results"
+cd "$(dirname "$0")/.."
+A="$1"; B="$2"; PAIRS="${3:-100}"; shift $(( $# < 3 ? $# : 3 ))
+[ -x .tools/fastchess ] || scripts/get_tools.sh >&2
+mkdir -p results
 # shellcheck disable=SC2086  # OPT_A and OPT_B hold several arguments
-exec "$CUTE" \
+exec .tools/fastchess \
   -engine name="${NAME_A:-A}" cmd="$A" ${OPT_A:-} \
   -engine name="${NAME_B:-B}" cmd="$B" ${OPT_B:-} \
-  -each proto=uci tc="${TC:-5+0.05}" timemargin=50 \
-  -openings file="$ROOT/scripts/openings.epd" format=epd order=random -repeat -games 2 \
-  -rounds "$ROUNDS" -concurrency "${CONCURRENCY:-4}" -recover -ratinginterval 100 \
-  -draw movenumber=40 movecount=8 score=10 -resign movecount=4 score=700 \
-  -pgnout "$ROOT/results/$(date +%Y%m%d-%H%M%S)-${NAME_A:-A}-${NAME_B:-B}.pgn" "$@"
+  -each proto=uci tc="${TC:-8+0.08}" option.Hash="${HASH:-16}" \
+  -openings file=.tools/8moves_v3.pgn format=pgn order=random -srand "${SEED:-$RANDOM}" -repeat \
+  -rounds "$PAIRS" -concurrency "${CONCURRENCY:-5}" -recover -ratinginterval 50 -scoreinterval 1000 \
+  -draw movenumber=40 movecount=8 score=10 -resign movecount=4 score=700 twosided=true \
+  -pgnout file="results/$(date +%Y%m%d-%H%M%S)-${NAME_A:-A}-${NAME_B:-B}.pgn" "$@"

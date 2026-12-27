@@ -1,0 +1,61 @@
+namespace hemorook
+
+/// Searches `fen` after `moves` to `depth`; returns (best move, score).
+priv fn solve(fen: str, moves: str, depth: u64) -> (str, i64) needs { std.sys.Stdio } fails { BadFen, BadNet } {
+    let e = Env.new(1, 1)?
+    let p = parse_fen(e.tb, fen)?
+    let g = Game { pos: p, keys: [p.key] }
+    let ws: Vec<str> = ["position", "fen"]
+    for x in fen.split(" ") { ws.push(x.clone()) }
+    ws.push("moves")
+    for x in moves.split(" ") { if !x.is_empty() { ws.push(x.clone()) } }
+    set_position(e, mut g, ws)
+    let w = Worker.new(0)
+    load_root(mut w, g)
+    think(e, mut w, Limits { start: 0, soft: 0, hard: 0, depth, nodes: 0, quiet: true })
+    (move_str(w.best), w.score)
+}
+
+test "finds forced mates and counts them right" {
+    provide { std.sys.Stdio.Null } {
+        let a = solve("6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1", "", 4)?
+        assert a.0 == "d1d8" && a.1 == MATE - 1
+        let b = solve("kbK5/pp6/1P6/8/8/8/8/R7 w - - 0 1", "", 6)?
+        assert b.0 == "a1a6" && b.1 == MATE - 3
+        let c = solve("8/8/8/8/8/5k2/6q1/7K w - - 0 1", "", 3)?
+        assert c.0 == "0000"
+    }
+}
+
+test "holds a lost position by perpetual check" {
+    provide { std.sys.Stdio.Null } {
+        // Down a rook and facing mate in one: only Qe8+ Kh7 Qh5+ Kg8 and so on saves the game.
+        let a = solve("6k1/6p1/8/7Q/8/8/qr6/7K w - - 0 1", "", 10)?
+        assert a.0 == "h5e8" && iabs(a.1) <= 2
+    }
+}
+
+test "mate on the hundredth half-move beats the fifty-move rule" {
+    provide { std.sys.Stdio.Null } {
+        let a = solve("7k/8/8/8/8/1r6/r7/7K b - - 99 80", "", 4)?
+        assert a.0 == "b3b1" && a.1 == MATE - 1
+    }
+}
+
+test "draw rules: fifty moves, repetition, bare minor piece" {
+    provide { std.sys.Stdio.Null } {
+        let a = solve("7k/8/8/8/8/8/R7/K7 w - - 99 80", "", 5)?
+        assert iabs(a.1) <= 2
+        let b = solve("8/8/4k3/8/8/3NK3/8/8 w - - 0 1", "", 8)?
+        assert iabs(b.1) <= 2
+        let e = Env.new(1, 1)?
+        let g = Game { pos: parse_fen(e.tb, START_FEN)?, keys: [] }
+        set_position(e, mut g, words("position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8"))
+        let w = Worker.new(0)
+        load_root(mut w, g)
+        assert is_draw(e, w, 0)
+        set_position(e, mut g, words("position startpos moves g1f3 g8f6 f3g1 f6g8"))
+        load_root(mut w, g)
+        assert !is_draw(e, w, 0)
+    }
+}
