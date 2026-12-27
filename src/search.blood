@@ -702,7 +702,11 @@ pub fn think(e: Env, mut w: Worker, lim: Limits) needs { std.sys.Stdio } {
     for i in 0..w.ss.len() { w.ss[i] = Stk { eval: 0, mv: 0, pc_to: PC_NONE, killer: 0, excluded: 0, fails: 0 } }
     w.acc_ok[0] = false
     let n = gen_moves(e.tb, w.ps[0], mut w.mv, 0, true, true)
-    if n == 0 { return }
+    if n == 0 {
+        let end = if w.ps[0].checkers != 0 { "mate 0" } else { "cp 0" }
+        if w.id == 0 && !lim.quiet { std.sys.Stdio.write_out("info depth 0 score $end\n") ?? () }
+        return
+    }
     w.best = w.mv[0].to_u64()
     let only = n == 1
     let stable: i64 = 0
@@ -740,7 +744,11 @@ pub fn think(e: Env, mut w: Worker, lim: Limits) needs { std.sys.Stdio } {
         }
         if e.stop.load(.Relaxed) {
             // A partial iteration still improves on the last one if it settled a first move.
-            if w.pvn[0] > 0 && d > 1 { w.best = w.pv[0].to_u64() }
+            if w.pvn[0] > 0 && d > 1 && w.pv[0].to_u64() != w.best {
+                w.best = w.pv[0].to_u64()
+                // Its score is not settled, so the line goes out with the last one that is.
+                if w.id == 0 && !lim.quiet { print_info(e, w, d, prev, std.perf.now_ns() - e.start.load(.Relaxed)) }
+            }
             break
         }
         let nb = w.pv[0].to_u64()
