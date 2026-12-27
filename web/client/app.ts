@@ -119,6 +119,8 @@ function play(uci: string) {
   sync();
 }
 
+const chosen = (): Side => ($("red", HTMLInputElement).checked ? "b" : "w");
+
 function newGame() {
   if (broken || !worker) {
     worker?.terminate();
@@ -126,7 +128,7 @@ function newGame() {
     broken = false;
     worker = start();
   }
-  human = $("red", HTMLInputElement).checked ? "b" : "w";
+  human = chosen();
   flipped = human === "b";
   cursor = human === "w" ? "e2" : "e7";
   moves = [];
@@ -234,7 +236,8 @@ function render() {
     if (i >= 56) label(b, "f", sq.charAt(0));
     if (i % 8 === 0) label(b, "r", sq.charAt(1));
   });
-  statusLine.textContent = say();
+  const next = chosen();
+  statusLine.textContent = say() + (next === human ? "" : ` You play ${SIDE[next]} from the next game.`);
   undo.disabled = !canTakeBack();
   fresh.classList.toggle("next", broken || (state.status !== "play" && state.status !== "loading"));
   showMoves();
@@ -412,6 +415,7 @@ $("flip", HTMLButtonElement).onclick = () => {
   flipped = !flipped;
   render();
 };
-for (const id of ["white", "red"]) $(id, HTMLInputElement).onchange = newGame;
+// Changing sides must not throw away a game in progress: it waits for the next one.
+for (const id of ["white", "red"]) $(id, HTMLInputElement).onchange = () => (canTakeBack() ? render() : newGame());
 
 newGame();
