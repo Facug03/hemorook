@@ -4,3 +4,7 @@
 /train/.venv/
 .DS_Store
 .env
+/nets/*.ckpt
+/nets/first.*
+__pycache__/
+.ruff_cache/

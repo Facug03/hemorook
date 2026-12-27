@@ -1,5 +1,11 @@
 """Robustness check: every PV and best move must be legal, on random positions and settings."""
-import pathlib, random, subprocess, sys, chess
+import pathlib
+import random
+import subprocess
+import sys
+
+import chess
+
 root = pathlib.Path(__file__).parent.parent
 eng = sys.argv[1] if len(sys.argv) > 1 else str(root / "build/hemorook")
 random.seed(int(sys.argv[2]) if len(sys.argv) > 2 else 7)

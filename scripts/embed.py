@@ -1,5 +1,8 @@
 """Usage: embed.py NET   Bakes a network into src/net_data.blood as base64 string literals."""
-import base64, pathlib, sys
+import base64
+import pathlib
+import sys
+
 raw = pathlib.Path(sys.argv[1]).read_bytes()
 raw += b"\0" * (-len(raw) % 3)
 s = base64.b64encode(raw).decode()

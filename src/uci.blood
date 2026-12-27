@@ -164,7 +164,7 @@ priv fn run_search(e: Env, ws: Vec<Mutex<Worker>>, g: Game, lim: Limits, done: A
 /// `go infinite` and `go ponder` must not answer before `stop` or `ponderhit`.
 priv fn wait_release(e: Env) needs { std.tasks.Tasks } {
     while e.hold.load(.Relaxed) && !e.stop.load(.Relaxed) {
-        std.tasks.sleep(std.time.millis(1)) catch { _ => return }
+        std.tasks.sleep(std.time.millis(1)) catch { std.tasks.Cancelled { .. } => return }
     }
 }
 

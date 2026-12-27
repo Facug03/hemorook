@@ -139,17 +139,15 @@ priv fn find_magic(s: u64, bishop: bool, mut att: Vec<u64>, mut seed: u64) -> Ma
         if ((mask * mul) >> 56).popcount() < 6 { continue }
         tries += 1
         let m = Magic { mask, mul, off, shift: 64 - mask.popcount() }
-        let ok = true
-        for i in 0..n {
+        let ok = for i in 0..n {
             let k = magic_index(m, occs[i]) - off
             if epoch[k] != tries {
                 epoch[k] = tries
                 att[off + k] = refs[i]
             } else if att[off + k] != refs[i] {
-                ok = false
-                break
+                break false
             }
-        }
+        } else { true }
         if ok { return m }
     }
 }

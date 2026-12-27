@@ -19,6 +19,7 @@ pub const X_RAZOR: u64 = 2048
 pub const X_PROBCUT: u64 = 4096
 pub const X_CAPH: u64 = 8192
 
+@derive(Copy)
 pub struct Limits {
     pub start: u64
     pub soft: u64
@@ -127,7 +128,7 @@ pub fn build_lmr() -> Vec<i64> {
 
 @inline(always) priv fn imin(a: i64, b: i64) -> i64 { if a < b { a } else { b } }
 @inline(always) priv fn imax(a: i64, b: i64) -> i64 { if a > b { a } else { b } }
-@inline(always) priv fn iabs(a: i64) -> i64 { if a < 0 { 0 - a } else { a } }
+@inline(always) @overflow(wrap) priv fn iabs(a: i64) -> i64 { if a < 0 { 0 - a } else { a } }
 @inline(always) priv fn iclamp(x: i64, lo: i64, hi: i64) -> i64 { imax(lo, imin(hi, x)) }
 
 /// Moves a history cell toward `bonus`, saturating at 16384.
@@ -156,7 +157,7 @@ priv fn pawn_threats(p: Pos) -> u64 {
     }
 }
 
-@inline(always)
+@inline(always) @overflow(wrap)
 priv fn cont_at(w: Worker, ply: u64, back: u64, pc_to: u64) -> u64 {
     let prev = if ply >= back { w.ss[ply - back].pc_to } else { PC_NONE }
     prev * 768 + pc_to
@@ -534,7 +535,9 @@ priv fn search(e: Env, mut w: Worker, lim: Limits, alpha0: i64, beta0: i64, dept
         if m == excluded { continue }
         if skip_quiets && !noisy { continue }
         count += 1
-        let hs: i64 = if noisy { w.caph[cap_at(w.ps[ply], m)].to_i64() } else if i <= first && m == tm { quiet_score(e, w, ply, m, threats) } else { ms - (if m == killer { 20000 } else { 0 }) }
+        let hs: i64 = if noisy { w.caph[cap_at(w.ps[ply], m)].to_i64() }
+            else if i <= first && m == tm { quiet_score(e, w, ply, m, threats) }
+            else { ms - (if m == killer { 20000 } else { 0 }) }
         let red = e.lmr[(imin(depth, 63) * 64 + imin(count, 63)).to_u64()]
 
         if !root && best > 0 - MATE_IN && w.ps[ply].has_pieces(w.ps[ply].stm) {
@@ -666,7 +669,7 @@ priv fn score_moves(e: Env, mut w: Worker, ply: u64, from: u64, end: u64, threat
     }
 }
 
-@inline
+@inline @overflow(wrap)
 priv fn save_pv(mut w: Worker, ply: u64, m: u64) {
     let row = MAX_PLY + 8
     let n = w.pvn[ply + 1]

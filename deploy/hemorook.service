@@ -1,0 +1,20 @@
+[Unit]
+Description=Hemorook on Lichess
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=hemorook
+WorkingDirectory=/opt/hemorook/lichess-bot
+EnvironmentFile=/etc/hemorook/env
+ExecStart=/opt/hemorook/venv/bin/python lichess-bot.py --config /opt/hemorook/config.yml
+Restart=always
+RestartSec=15
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/opt/hemorook/lichess-bot
+
+[Install]
+WantedBy=multi-user.target

@@ -6,6 +6,7 @@ A="$1"; B="$2"; ROUNDS="${3:-100}"; shift $(( $# < 3 ? $# : 3 ))
 CUTE="${CUTECHESS:-$(command -v cutechess-cli || echo "$HOME/Projects/cutechess/build/cutechess-cli")}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 mkdir -p "$ROOT/results"
+# shellcheck disable=SC2086  # OPT_A and OPT_B hold several arguments
 exec "$CUTE" \
   -engine name="${NAME_A:-A}" cmd="$A" ${OPT_A:-} \
   -engine name="${NAME_B:-B}" cmd="$B" ${OPT_B:-} \

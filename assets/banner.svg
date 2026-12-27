@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" role="img" aria-label="Hemorook, a chess engine written in Blood">
+  <defs>
+    <linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e0142d"/><stop offset="1" stop-color="#7d0716"/></linearGradient>
+    <pattern id="c" width="120" height="120" patternUnits="userSpaceOnUse"><rect width="120" height="120" fill="#120d0f"/><path d="M0 0h60v60H0zM60 60h60v60H60z" fill="#171114"/></pattern>
+  </defs>
+  <rect width="1200" height="360" fill="url(#c)"/>
+  <path fill="url(#b)" d="M0 0H1200V22C1180 22 1176 34 1168 34S1158 24 1146 24 1134 62 1125 62 1115 26 1098 26 1060 30 1040 28 1022 92 1012 92 1002 28 984 27 900 32 870 30 856 52 848 52 840 30 822 29 640 32 610 30 598 44 590 44 582 30 566 29 440 32 420 30 408 58 400 58 391 30 376 29 300 34 290 32 276 40 262 38 120 30 98 30 86 76 77 76 68 30 52 28 20 24 0 24Z"/>
+  <g transform="translate(118 88)">
+    <path fill="url(#b)" d="M10 0H42V20H64V0H96V20H118V0H150V52L128 72V140L146 168H160V200H0V168H14L32 140V72L10 52Z"/>
+    <path fill="#120d0f" d="M42 78H118V86H42zM40 132H120V140H40z" opacity=".45"/>
+    <path fill="#7d0716" d="M22 200H48C46 206 42 208 42 222A7 7 0 0 1 28 222C28 208 24 206 22 200ZM96 200H120C118 205 115 207 115 214A6 6 0 0 1 102 214C102 207 98 205 96 200Z"/>
+  </g>
+  <text x="340" y="206" font-family="Georgia, 'Times New Roman', serif" font-size="112" font-weight="700" fill="#f4ecec">Hemorook</text>
+  <text x="346" y="262" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="27" fill="#d8a4a9">a chess engine written in Blood</text>
+</svg>

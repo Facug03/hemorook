@@ -32,7 +32,7 @@ priv fn Grad.new(hl: u64) -> Grad {
     }
 }
 
-@inline
+@inline @overflow(wrap)
 priv fn add_row(mut acc: [f32], w: [f32], row: u64) {
     let i: u64 = 0
     let n = acc.len()
@@ -43,7 +43,7 @@ priv fn add_row(mut acc: [f32], w: [f32], row: u64) {
     }
 }
 
-@inline
+@inline @overflow(wrap)
 priv fn add_grad(mut g: [f32], row: u64, d: [f32]) {
     let i: u64 = 0
     let n = d.len()

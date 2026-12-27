@@ -15,6 +15,7 @@ pub struct Net {
     pub ob: [i64; 8]
 }
 
+@derive(Copy)
 pub struct BadNet {}
 
 priv fn b64_val(c: u8) -> u32 {
@@ -61,7 +62,7 @@ pub fn Net.embedded() -> Net fails { BadNet } {
 }
 
 /// Weight row of piece `pc` on `s`, seen by colour `c`.
-@inline(always)
+@inline(always) @overflow(wrap)
 priv fn row(pc: u64, s: u64, c: u64) -> u64 {
     if c == WHITE { (pc * 64 + s) * HL }
     else { ((if pc >= 6 { pc - 6 } else { pc + 6 }) * 64 + (s ^ 56)) * HL }

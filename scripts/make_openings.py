@@ -1,5 +1,9 @@
 """Writes scripts/openings.epd: random 8-ply lines the engine scores as roughly balanced."""
-import pathlib, random, chess, chess.engine
+import pathlib
+import random
+
+import chess
+import chess.engine
 
 here = pathlib.Path(__file__).parent
 random.seed(1070)

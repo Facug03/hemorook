@@ -5,8 +5,14 @@ Usage: fetch.py FIRST LAST   (shard numbers, inclusive)
 Each shard lists one row per variation. Only the best variation of the deepest evaluation of
 each position is kept, and `build/prep` does the chess: legality, quietness, packing.
 """
-import subprocess, sys, pathlib
-import numpy as np, pyarrow as pa, pyarrow.compute as pc, pyarrow.parquet as pq
+import pathlib
+import subprocess
+import sys
+
+import numpy as np
+import pyarrow as pa
+import pyarrow.compute as pc
+import pyarrow.parquet as pq
 
 URL = "https://huggingface.co/datasets/Lichess/chess-position-evaluations/resolve/main/data/data_%04d.parquet"
 here = pathlib.Path(__file__).parent

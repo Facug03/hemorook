@@ -215,7 +215,7 @@ pub fn make_null(t: Tables, mut p: Pos) {
 }
 
 /// Rebuilds every key from the board; the tests hold the incremental ones to this.
-pub fn full_key(p: Pos) -> u64 {
+priv fn full_key(p: Pos) -> u64 {
     let k = z_ep(p.ep) ^ z_castle(p.castle)
     if p.stm == BLACK { k ^= Z_STM }
     for s in 0u64..64 {
@@ -226,6 +226,7 @@ pub fn full_key(p: Pos) -> u64 {
 
 pub const START_FEN: str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 
+@derive(Copy)
 pub struct BadFen {}
 
 pub fn Pos.empty() -> Pos {

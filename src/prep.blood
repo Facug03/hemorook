@@ -25,6 +25,7 @@ priv fn parse_int(b: [u8], start: u64) -> i64 {
     if neg { 0 - v } else { v }
 }
 
+@derive(Copy)
 priv struct Best {
     depth: i64
     cp: i64

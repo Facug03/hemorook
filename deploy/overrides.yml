@@ -1,0 +1,36 @@
+# Hemorook settings, merged over lichess-bot's config.yml.default by deploy/install.sh.
+# The token never goes here: it lives in /etc/hemorook/env.
+engine:
+  dir: "/opt/hemorook/bin"
+  name: "hemorook"
+  working_dir: "/opt/hemorook"
+  protocol: "uci"
+  ponder: false          # shared vCPUs: thinking on the opponent's time burns the CPU allowance
+  uci_options:
+    Move Overhead: 200
+    Threads: 2
+    Hash: 512
+  draw_or_resign:
+    resign_enabled: false
+    offer_draw_enabled: true
+  online_moves:
+    online_egtb:         # perfect play with 7 pieces or fewer, from Lichess's own tablebase
+      enabled: true
+      min_time: 20
+      max_pieces: 7
+      source: "lichess"
+      move_quality: "best"
+move_overhead: 1000
+challenge:
+  concurrency: 1
+  accept_bot: true
+  max_increment: 30
+  max_base: 1800
+  variants: [standard]
+  time_controls: [bullet, blitz, rapid, classical]
+  modes: [casual]        # add "rated" after a few clean casual games
+greeting:
+  hello: "Hi {opponent}, I'm {me}: a chess engine written in Blood. https://github.com/Facug03/hemorook"
+  goodbye: "Good game!"
+  hello_spectators: "I'm {me}, a chess engine written in Blood. https://github.com/Facug03/hemorook"
+  goodbye_spectators: "Thanks for watching!"
