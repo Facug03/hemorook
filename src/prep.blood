@@ -1,0 +1,131 @@
+/// Turns the Lichess evaluation dump (JSON lines on stdin) into 32-byte training records on
+/// stdout: `occupancy u64 | 32 piece nibbles | score i16 | 6 zero bytes`, little-endian.
+/// The board is flipped so the side to move is always "white"; scores are from its point of view.
+namespace hemorook.prep
+
+priv fn find_from(b: [u8], pat: [u8], start: u64, end: u64) -> u64 {
+    let i = start
+    let n = pat.len()
+    while i + n <= end {
+        if b[i] == pat[0] && b[i + 1] == pat[1] && b[i..i + n] == pat { return i }
+        i += 1
+    }
+    end
+}
+
+priv fn parse_int(b: [u8], start: u64) -> i64 {
+    let i = start
+    let neg = b[i] == '-'
+    if neg { i += 1 }
+    let v: i64 = 0
+    while b[i] >= '0' && b[i] <= '9' && v < 1000000 {
+        v = v * 10 + (b[i] - '0').to_i64()
+        i += 1
+    }
+    if neg { 0 - v } else { v }
+}
+
+priv struct Best {
+    depth: i64
+    cp: i64
+    mv: u64
+    len: u64
+}
+
+/// The deepest evaluation of a line whose best variation is a centipawn score.
+priv fn best_eval(b: [u8], start: u64, end: u64) -> Best {
+    let best = Best { depth: 0, cp: 0, mv: 0, len: 0 }
+    let at = find_from(b, b"\"pvs\":[{\"", start, end)
+    while at < end {
+        let i = at + 9
+        let next = find_from(b, b"\"pvs\":[{\"", i, end)
+        let is_cp = b[i] == 'c'
+        let cp: i64 = if is_cp { parse_int(b, i + 4) } else { 0 }
+        let ln = find_from(b, b"\"line\":\"", i, next) + 8
+        let dp = find_from(b, b"\"depth\":", ln, next)
+        if dp + 8 < next {
+            let d = parse_int(b, dp + 8)
+            if d > best.depth {
+                let e = ln
+                while e < next && b[e] != ' ' && b[e] != '"' { e += 1 }
+                best = Best { depth: if is_cp { d } else { 0 - 1 }, cp, mv: ln, len: e - ln }
+                if !is_cp { return best }
+            }
+        }
+        at = next
+    }
+    best
+}
+
+@overflow(wrap)
+priv fn write_record(mut out: std.bytes.Bytes, p: hemorook.Pos, cp: i64) {
+    let flip: u64 = if p.stm == hemorook.BLACK { 56 } else { 0 }
+    let occ = p.occ()
+    if flip != 0 { occ = occ.swap_bytes() }
+    out.push_u64_le(occ)
+    let lo: u64 = 0
+    let hi: u64 = 0
+    let i: u64 = 0
+    while occ != 0 {
+        let s = occ.trailing_zeros()
+        occ = hemorook.pop_low(occ)
+        let pc = p.at(s ^ flip)
+        if flip != 0 { pc = if pc >= 6 { pc - 6 } else { pc + 6 } }
+        if i < 16 { lo |= pc << (i * 4) } else { hi |= pc << ((i - 16) * 4) }
+        i += 1
+    }
+    out.push_u64_le(lo)
+    out.push_u64_le(hi)
+    let s = if flip != 0 { 0 - cp } else { cp }
+    out.push_u64_le(s.to_u64() & 0xffff)
+}
+
+/// Keeps quiet, legal, undecided positions; true when a record was written.
+priv fn convert(t: hemorook.Tables, b: [u8], start: u64, end: u64, mut out: std.bytes.Bytes) -> bool {
+    if end < start + 20 { return false }
+    let fs = start + 8
+    let fe = fs
+    while fe < end && b[fe] != '"' { fe += 1 }
+    let best = best_eval(b, fe, end)
+    if best.depth < 14 || best.cp > 2500 || best.cp < -2500 { return false }
+    let fen = std.bytes.to_str(b[fs..fe]) ?? ""
+    let p = hemorook.parse_fen(t, fen) catch { hemorook.BadFen {} => return false }
+    if p.checkers != 0 || p.occ().popcount() > 32 || p.occ().popcount() < 4 { return false }
+    if best.len != 4 { return false }
+    let to = (b[best.mv + 2] - 'a').to_u64() + (b[best.mv + 3] - '1').to_u64() * 8
+    let from = (b[best.mv] - 'a').to_u64() + (b[best.mv + 1] - '1').to_u64() * 8
+    if p.at(from) == hemorook.EMPTY { return false }
+    if p.co[(p.stm ^ 1) & 1] & hemorook.bit(to) != 0 { return false }
+    write_record(mut out, p, best.cp)
+    true
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let t = hemorook.Tables.new()
+    let buf = std.bytes.Bytes.with_capacity(8388608)
+    let out = std.bytes.Bytes.with_capacity(4194304)
+    let seen: u64 = 0
+    let kept: u64 = 0
+    loop {
+        if std.sys.Stdio.read_in_max(mut buf, 4194304)? == 0 { break }
+        let b = buf.view_of()
+        let at: u64 = 0
+        let i: u64 = 0
+        while i < b.len() {
+            if b[i] == '\n' {
+                seen += 1
+                if convert(t, b, at, i, mut out) { kept += 1 }
+                if seen % 10000000 == 0 { std.sys.Stdio.eprintln("seen $seen kept $kept") }
+                at = i + 1
+            }
+            i += 1
+        }
+        buf.consume(at)
+        if out.len() > 2097152 {
+            std.sys.Stdio.write_out(out)?
+            out.clear()
+        }
+    }
+    std.sys.Stdio.write_out(out)?
+    std.sys.Stdio.eprintln("done seen $seen kept $kept")
+}

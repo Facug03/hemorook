@@ -1,0 +1,69 @@
+/// Static exchange evaluation: does the capture sequence on one square win at least `margin`?
+namespace hemorook
+
+pub const SEE_VAL: [i64; 6] = [100, 320, 330, 500, 950, 0]
+
+@inline(always)
+pub fn victim_type(p: Pos, m: u64) -> u64 {
+    if m_flag(m) == F_EP { return PAWN }
+    let v = p.at(m_to(m))
+    if v >= 6 { v - 6 } else { v }
+}
+
+pub fn see_ge(t: Tables, p: Pos, m: u64, margin: i64) -> bool {
+    if m_flag(m) == F_CASTLE { return margin <= 0 }
+    let from = m_from(m)
+    let to = m_to(m)
+    let us = p.stm & 1
+    let bal = 0 - margin
+    if is_capture(m) { bal += SEE_VAL[victim_type(p, m)] }
+    let next = p.at(from) - us * 6
+    if is_promo(m) {
+        next = promo_type(m)
+        bal += SEE_VAL[next] - 100
+    }
+    if bal < 0 { return false }
+    bal -= SEE_VAL[next]
+    if bal >= 0 { return true }
+    let occ = (p.occ() ^ bit(from)) | bit(to)
+    if m_flag(m) == F_EP { occ ^= bit(to ^ 8) }
+    let diag = p.pt[BISHOP] | p.pt[QUEEN]
+    let orth = p.pt[ROOK] | p.pt[QUEEN]
+    let all = attackers_to(t, p, to, occ) & occ
+    let side = us ^ 1
+    loop {
+        let mine = all & p.co[side & 1]
+        if mine == 0 { break }
+        let k: u64 = 0
+        while k < 5 && mine & p.pt[k] == 0 { k += 1 }
+        if k == KING {
+            // The king may only finish the exchange if nothing recaptures.
+            if all & p.co[(side ^ 1) & 1] != 0 { break }
+            side ^= 1
+            break
+        }
+        occ ^= bit((mine & p.pt[k]).trailing_zeros())
+        if k == PAWN || k == BISHOP || k == QUEEN { all |= bishop_att(t, to, occ) & diag }
+        if k == ROOK || k == QUEEN { all |= rook_att(t, to, occ) & orth }
+        all &= occ
+        side ^= 1
+        bal = 0 - bal - 1 - SEE_VAL[k]
+        if bal >= 0 { break }
+    }
+    side != us
+}
+
+priv fn see_case(fen: str, mv: str, value: i64) -> bool fails { BadFen } {
+    let t = Tables.new()
+    let p = parse_fen(t, fen)?
+    let m = parse_move(t, p, mv)
+    assert m != 0
+    see_ge(t, p, m, value) && !see_ge(t, p, m, value + 1)
+}
+
+test "exchange values" {
+    assert see_case("1k1r4/1pp4p/p7/4p3/8/P5P1/1PP4P/2K1R3 w - - 0 1", "e1e5", 100)?
+    assert see_case("1k1r3q/1ppn3p/p4b2/4p3/8/P2N2P1/1PP1R1BP/2K1Q3 w - - 0 1", "d3e5", -220)?
+    assert see_case("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1", "e5d6", 100)?
+    assert see_case("4k3/8/3p4/4r3/8/8/8/4RK2 w - - 0 1", "e1e5", 0)?
+}

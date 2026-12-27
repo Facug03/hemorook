@@ -1,0 +1,111 @@
+/// Lockless transposition table. Every search thread shares it; an entry is two relaxed atomics,
+/// `key ^ data` and `data`, so a torn write fails its own key check instead of being believed.
+namespace hemorook
+
+pub const B_NONE: u64 = 0
+pub const B_UPPER: u64 = 1
+pub const B_LOWER: u64 = 2
+pub const B_EXACT: u64 = 3
+
+pub const MATE: i64 = 32000
+pub const MATE_IN: i64 = 31000
+pub const INF: i64 = 32500
+pub const NO_EVAL: i64 = 32600
+
+/// data = move 0..16 | score 16..32 | eval 32..48 | depth 48..56 | bound 56..58 | pv 58 | age 59..64
+pub struct Tt {
+    pub cells: Vec<Atomic<u64>>
+    pub clusters: u64
+    pub age: Atomic<u64>
+}
+
+pub fn Tt.new(mb: u64) -> Tt {
+    let clusters = mb * 16384
+    Tt { cells: Vec.zeroed_atomic_u64(clusters * 8), clusters, age: Atomic.new(0) }
+}
+
+pub fn Tt.clear(t: Tt) {
+    for i in 0..t.cells.len() { t.cells[i].store(0, .Relaxed) }
+    t.age.store(0, .Relaxed)
+}
+
+@inline(always) pub fn tt_move(d: u64) -> u64 { d & 0xffff }
+@inline(always) pub fn tt_score(d: u64) -> i64 { (d >> 16).to_i16().to_i64() }
+@inline(always) pub fn tt_eval(d: u64) -> i64 { (d >> 32).to_i16().to_i64() }
+@inline(always) pub fn tt_depth(d: u64) -> i64 { ((d >> 48) & 255).to_i64() }
+@inline(always) pub fn tt_bound(d: u64) -> u64 { (d >> 56) & 3 }
+@inline(always) pub fn tt_pv(d: u64) -> bool { d & (1u64 << 58) != 0 }
+
+/// Mate scores are stored relative to the node, not the root.
+@inline(always)
+pub fn score_to_tt(s: i64, ply: u64) -> i64 {
+    if s >= MATE_IN { s + ply.to_i64() } else if s <= -MATE_IN { s - ply.to_i64() } else { s }
+}
+@inline(always)
+pub fn score_from_tt(s: i64, ply: u64) -> i64 {
+    if s >= MATE_IN { s - ply.to_i64() } else if s <= -MATE_IN { s + ply.to_i64() } else { s }
+}
+
+/// The entry for `key`, or 0.
+@inline
+pub fn Tt.probe(t: Tt, key: u64) -> u64 {
+    let base = key.mul_hi(t.clusters) * 8
+    for i in 0u64..4 {
+        let d = t.cells[base + i * 2 + 1].load(.Relaxed)
+        if t.cells[base + i * 2].load(.Relaxed) ^ d == key && d != 0 { return d }
+    }
+    0
+}
+
+@inline @overflow(wrap)
+pub fn Tt.store(t: Tt, key: u64, mv: u64, score: i64, eval: i64, depth: i64, bound: u64, pv: bool) {
+    let base = key.mul_hi(t.clusters) * 8
+    let age = t.age.load(.Relaxed) & 31
+    let slot = base
+    let worst: i64 = 1000000
+    let keep = mv
+    for i in 0u64..4 {
+        let at = base + i * 2
+        let d = t.cells[at + 1].load(.Relaxed)
+        let same = t.cells[at].load(.Relaxed) ^ d == key
+        if same || d == 0 {
+            slot = at
+            if same && d != 0 {
+                if mv == 0 { keep = tt_move(d) }
+                if bound != B_EXACT && (d >> 59) == age && depth + 4 < tt_depth(d) { return }
+            }
+            break
+        }
+        let v = tt_depth(d) - (((age - (d >> 59)) & 31) * 4).to_i64()
+        if v < worst {
+            worst = v
+            slot = at
+        }
+    }
+    let dd = if depth < 0 { 0 } else { depth }
+    let d = (keep & 0xffff) | ((score.to_u64() & 0xffff) << 16) | ((eval.to_u64() & 0xffff) << 32)
+        | (dd.to_u64() << 48) | (bound << 56) | (if pv { 1u64 << 58 } else { 0 }) | (age << 59)
+    t.cells[slot].store(key ^ d, .Relaxed)
+    t.cells[slot + 1].store(d, .Relaxed)
+}
+
+/// Per-mille of sampled entries written by the current search.
+pub fn Tt.fill(t: Tt) -> u64 {
+    let n: u64 = 0
+    let age = t.age.load(.Relaxed) & 31
+    for i in 0u64..1000 {
+        let d = t.cells[i * 2 + 1].load(.Relaxed)
+        if d != 0 && (d >> 59) == age { n += 1 }
+    }
+    n
+}
+
+test "entries round-trip, negative scores included" {
+    let t = Tt.new(1)
+    t.store(0xdeadbeefcafef00d, 0x1234, -31990, -77, 13, B_LOWER, true)
+    let d = t.probe(0xdeadbeefcafef00d)
+    assert tt_move(d) == 0x1234 && tt_score(d) == -31990 && tt_eval(d) == -77
+    assert tt_depth(d) == 13 && tt_bound(d) == B_LOWER && tt_pv(d)
+    assert t.probe(0xdeadbeefcafef00e) == 0
+    assert score_from_tt(score_to_tt(31990, 7), 7) == 31990
+}

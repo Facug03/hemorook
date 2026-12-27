@@ -1,0 +1,306 @@
+/// The board. `Pos` is a flat `Copy` value: the search keeps one per ply and never unmakes a move.
+namespace hemorook
+
+pub const WK: u64 = 1
+pub const WQ: u64 = 2
+pub const BK: u64 = 4
+pub const BQ: u64 = 8
+pub const NO_SQ: u64 = 64
+
+/// Move = from | to << 6 | flag << 12. Bit 2 of the flag marks captures, bit 3 promotions.
+pub const F_QUIET: u64 = 0
+pub const F_DOUBLE: u64 = 1
+pub const F_CASTLE: u64 = 2
+pub const F_CAPTURE: u64 = 4
+pub const F_EP: u64 = 5
+pub const F_PROMO: u64 = 8
+
+@derive(Copy)
+pub struct Pos {
+    /// Bitboards by piece type, both colours together.
+    pub pt: [u64; 6]
+    /// Bitboards by colour.
+    pub co: [u64; 2]
+    /// Piece code (colour * 6 + type) on each square, 12 when empty.
+    pub bd: [u8; 64]
+    pub key: u64
+    pub pawn_key: u64
+    pub np_key: [u64; 2]
+    pub stm: u64
+    pub castle: u64
+    pub ep: u64
+    pub half: u64
+    pub full: u64
+    pub checkers: u64
+    pub pinned: u64
+}
+
+@overflow(wrap)
+priv fn splitmix(mut s: u64) -> u64 {
+    s += 0x9E3779B97F4A7C15
+    let z = s
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EB
+    z ^ (z >> 31)
+}
+
+priv const ZN: u64 = 793
+priv fn build_zobrist() -> [u64; 793] {
+    let t: [u64; 793] = [0; 793]
+    let s: u64 = 0xB100D
+    for i in 0..793 { t[i] = splitmix(mut s) }
+    t
+}
+/// 768 piece-square keys, 16 castling, 8 en passant files, 1 side to move.
+priv const ZOB: [u64; 793] = build_zobrist()
+
+@inline(always) pub fn z_piece(pc: u64, s: u64) -> u64 { ZOB[pc * 64 + s] }
+@inline(always) pub fn z_castle(c: u64) -> u64 { ZOB[768 + (c & 15)] }
+@inline(always) pub fn z_ep(e: u64) -> u64 { if e == NO_SQ { 0 } else { ZOB[784 + (e & 7)] } }
+pub const Z_STM: u64 = ZOB[792]
+
+priv fn build_castle_mask() -> [u8; 64] {
+    let t: [u8; 64] = [15; 64]
+    t[0] = 13
+    t[7] = 14
+    t[4] = 12
+    t[56] = 7
+    t[63] = 11
+    t[60] = 3
+    t
+}
+priv const CASTLE_MASK: [u8; 64] = build_castle_mask()
+
+@inline(always) pub fn mk_move(from: u64, to: u64, flag: u64) -> u64 { from | (to << 6) | (flag << 12) }
+@inline(always) pub fn m_from(m: u64) -> u64 { m & 63 }
+@inline(always) pub fn m_to(m: u64) -> u64 { (m >> 6) & 63 }
+@inline(always) pub fn m_flag(m: u64) -> u64 { (m >> 12) & 15 }
+@inline(always) pub fn is_capture(m: u64) -> bool { m & 0x4000 != 0 }
+@inline(always) pub fn is_promo(m: u64) -> bool { m & 0x8000 != 0 }
+@inline(always) pub fn is_noisy(m: u64) -> bool { m & 0xC000 != 0 }
+@inline(always) pub fn promo_type(m: u64) -> u64 { ((m >> 12) & 3) + 1 }
+
+@inline(always) pub fn Pos.occ(p: Pos) -> u64 { p.co[0] | p.co[1] }
+@inline(always) pub fn Pos.at(p: Pos, s: u64) -> u64 { p.bd[s & 63].to_u64() }
+@inline(always) pub fn Pos.pieces(p: Pos, c: u64, t: u64) -> u64 { p.co[c & 1] & p.pt[t] }
+@inline(always) pub fn Pos.king(p: Pos, c: u64) -> u64 { p.pieces(c, KING).trailing_zeros() & 63 }
+@inline(always) pub fn Pos.has_pieces(p: Pos, c: u64) -> bool {
+    p.co[c & 1] & (p.pt[KNIGHT] | p.pt[BISHOP] | p.pt[ROOK] | p.pt[QUEEN]) != 0
+}
+
+@inline(always) @overflow(wrap)
+priv fn put(mut p: Pos, pc: u64, s: u64) {
+    let c: u64 = if pc >= 6 { 1 } else { 0 }
+    let t = pc - c * 6
+    let b = bit(s)
+    p.pt[t] |= b
+    p.co[c] |= b
+    p.bd[s & 63] = pc.to_u8()
+    toggle_keys(mut p, pc, c, t, s)
+}
+
+@inline(always) @overflow(wrap)
+priv fn remove(mut p: Pos, pc: u64, s: u64) {
+    let c: u64 = if pc >= 6 { 1 } else { 0 }
+    let t = pc - c * 6
+    let b = ~bit(s)
+    p.pt[t] &= b
+    p.co[c] &= b
+    p.bd[s & 63] = 12
+    toggle_keys(mut p, pc, c, t, s)
+}
+
+@inline(always)
+priv fn toggle_keys(mut p: Pos, pc: u64, c: u64, t: u64, s: u64) {
+    let z = z_piece(pc, s)
+    p.key ^= z
+    if t == PAWN { p.pawn_key ^= z } else { p.np_key[c & 1] ^= z }
+}
+
+@inline
+pub fn attackers_to(t: Tables, p: Pos, s: u64, occ: u64) -> u64 {
+    (WPAWN_ATT[s & 63] & p.pieces(BLACK, PAWN))
+        | (BPAWN_ATT[s & 63] & p.pieces(WHITE, PAWN))
+        | (KNIGHT_ATT[s & 63] & p.pt[KNIGHT])
+        | (KING_ATT[s & 63] & p.pt[KING])
+        | (bishop_att(t, s, occ) & (p.pt[BISHOP] | p.pt[QUEEN]))
+        | (rook_att(t, s, occ) & (p.pt[ROOK] | p.pt[QUEEN]))
+}
+
+/// Is `s` attacked by colour `by` with occupancy `occ`?
+@inline
+pub fn attacked(t: Tables, p: Pos, s: u64, by: u64, occ: u64) -> bool {
+    let them = p.co[by & 1]
+    if pawn_att(by ^ 1, s) & them & p.pt[PAWN] != 0 { return true }
+    if KNIGHT_ATT[s & 63] & them & p.pt[KNIGHT] != 0 { return true }
+    if KING_ATT[s & 63] & them & p.pt[KING] != 0 { return true }
+    if bishop_att(t, s, occ) & them & (p.pt[BISHOP] | p.pt[QUEEN]) != 0 { return true }
+    rook_att(t, s, occ) & them & (p.pt[ROOK] | p.pt[QUEEN]) != 0
+}
+
+/// Recomputes checkers and pinned pieces for the side to move.
+@inline
+pub fn refresh_checks(t: Tables, mut p: Pos) {
+    let us = p.stm
+    let k = p.king(us)
+    let them = p.co[(us ^ 1) & 1]
+    let occ = p.occ()
+    p.checkers = attackers_to(t, p, k, occ) & them
+    let snipers = them & ((bishop_att(t, k, them) & (p.pt[BISHOP] | p.pt[QUEEN]))
+        | (rook_att(t, k, them) & (p.pt[ROOK] | p.pt[QUEEN])))
+    let pinned: u64 = 0
+    while snipers != 0 {
+        let s = snipers.trailing_zeros()
+        snipers = pop_low(snipers)
+        let b = t.between[k * 64 + s] & occ
+        if b != 0 && pop_low(b) == 0 { pinned |= b }
+    }
+    p.pinned = pinned
+}
+
+/// Plays a legal move in place.
+@overflow(wrap)
+pub fn make_move(t: Tables, mut p: Pos, m: u64) {
+    let from = m_from(m)
+    let to = m_to(m)
+    let flag = m_flag(m)
+    let us = p.stm & 1
+    let pc = p.at(from)
+    p.key ^= z_ep(p.ep) ^ z_castle(p.castle)
+    p.ep = NO_SQ
+    p.half += 1
+    if flag & 4 != 0 {
+        let cs = if flag == F_EP { to ^ 8 } else { to }
+        remove(mut p, p.at(cs), cs)
+        p.half = 0
+    }
+    remove(mut p, pc, from)
+    if flag & 8 != 0 {
+        put(mut p, us * 6 + promo_type(m), to)
+    } else {
+        put(mut p, pc, to)
+    }
+    if pc == us * 6 {
+        p.half = 0
+        if flag == F_DOUBLE {
+            let e = (from + to) >> 1
+            // Only a square some enemy pawn attacks counts, so equal positions hash equally.
+            if pawn_att(us, e) & p.pieces(us ^ 1, PAWN) != 0 { p.ep = e }
+        }
+    } else if flag == F_CASTLE {
+        let rk = us * 6 + ROOK
+        if to > from {
+            remove(mut p, rk, to + 1)
+            put(mut p, rk, to - 1)
+        } else {
+            remove(mut p, rk, to - 2)
+            put(mut p, rk, to + 1)
+        }
+    }
+    p.castle &= (CASTLE_MASK[from] & CASTLE_MASK[to]).to_u64()
+    p.key ^= z_ep(p.ep) ^ z_castle(p.castle) ^ Z_STM
+    p.stm = us ^ 1
+    p.full += us
+    refresh_checks(t, mut p)
+}
+
+/// Passes the turn. Only valid when not in check.
+@overflow(wrap)
+pub fn make_null(t: Tables, mut p: Pos) {
+    p.key ^= z_ep(p.ep) ^ Z_STM
+    p.ep = NO_SQ
+    p.half += 1
+    p.stm ^= 1
+    refresh_checks(t, mut p)
+}
+
+/// Rebuilds every key from the board; the tests hold the incremental ones to this.
+pub fn full_key(p: Pos) -> u64 {
+    let k = z_ep(p.ep) ^ z_castle(p.castle)
+    if p.stm == BLACK { k ^= Z_STM }
+    for s in 0u64..64 {
+        if p.at(s) != EMPTY { k ^= z_piece(p.at(s), s) }
+    }
+    k
+}
+
+pub const START_FEN: str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+
+pub struct BadFen {}
+
+pub fn Pos.empty() -> Pos {
+    Pos {
+        pt: [0; 6], co: [0; 2], bd: [12; 64], key: 0, pawn_key: 0, np_key: [0; 2],
+        stm: 0, castle: 0, ep: 64, half: 0, full: 1, checkers: 0, pinned: 0
+    }
+}
+
+priv fn piece_code(c: u8) -> u64 {
+    let names = "PNBRQKpnbrqk"
+    for i in 0u64..12 { if names.byte(i) == c { return i } }
+    EMPTY
+}
+
+pub fn parse_fen(t: Tables, fen: str) -> Pos fails { BadFen } {
+    let parts: Vec<str> = []
+    for w in fen.split(" ") { if !w.is_empty() { parts.push(w.clone()) } }
+    if parts.len() < 2 { fail BadFen {} }
+    let p = Pos.empty()
+    let b: [u8] = parts[0]
+    let f: u64 = 0
+    let r: u64 = 7
+    for i in 0..b.len() {
+        let c = b[i]
+        if c == '/' {
+            if r == 0 || f != 8 { fail BadFen {} }
+            r -= 1
+            f = 0
+        } else if c >= '1' && c <= '8' {
+            f += (c - '0').to_u64()
+        } else {
+            let pc = piece_code(c)
+            if pc == EMPTY || f > 7 { fail BadFen {} }
+            put(mut p, pc, r * 8 + f)
+            f += 1
+        }
+        if f > 8 { fail BadFen {} }
+    }
+    if p.pieces(WHITE, KING).popcount() != 1 || p.pieces(BLACK, KING).popcount() != 1 { fail BadFen {} }
+    if parts[1] == "b" { p.stm = BLACK } else if parts[1] != "w" { fail BadFen {} }
+    if parts.len() > 2 {
+        let c: [u8] = parts[2]
+        for i in 0..c.len() {
+            if c[i] == 'K' && p.at(4) == 5 && p.at(7) == 3 { p.castle |= WK }
+            if c[i] == 'Q' && p.at(4) == 5 && p.at(0) == 3 { p.castle |= WQ }
+            if c[i] == 'k' && p.at(60) == 11 && p.at(63) == 9 { p.castle |= BK }
+            if c[i] == 'q' && p.at(60) == 11 && p.at(56) == 9 { p.castle |= BQ }
+        }
+    }
+    if parts.len() > 3 && parts[3].len() == 2 {
+        let e: [u8] = parts[3]
+        if e[0] >= 'a' && e[0] <= 'h' && (e[1] == '3' || e[1] == '6') {
+            let s = (e[0] - 'a').to_u64() + (e[1] - '1').to_u64() * 8
+            let them = p.stm ^ 1
+            // The pushed pawn sits just past the ep square, seen from its own side.
+            if p.at(s ^ 8) == them * 6 && p.at(s) == EMPTY && pawn_att(them, s) & p.pieces(p.stm, PAWN) != 0 { p.ep = s }
+        }
+    }
+    if parts.len() > 4 { p.half = std.num.parse_u64(parts[4]) ?? 0 }
+    if parts.len() > 5 { p.full = std.num.parse_u64(parts[5]) ?? 1 }
+    p.key ^= z_ep(p.ep) ^ z_castle(p.castle)
+    if p.stm == BLACK { p.key ^= Z_STM }
+    if attacked(t, p, p.king(p.stm ^ 1), p.stm, p.occ()) { fail BadFen {} }
+    refresh_checks(t, mut p)
+    p
+}
+
+pub fn move_str(m: u64) -> str {
+    if m == 0 { return "0000" }
+    let b = std.bytes.Bytes.new()
+    b.push_byte((m_from(m) & 7).to_u8() + 'a')
+    b.push_byte((m_from(m) >> 3).to_u8() + '1')
+    b.push_byte((m_to(m) & 7).to_u8() + 'a')
+    b.push_byte((m_to(m) >> 3).to_u8() + '1')
+    if is_promo(m) { b.push_byte("nbrq".byte(promo_type(m) - 1)) }
+    b.to_str() ?? "0000"
+}

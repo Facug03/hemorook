@@ -1,0 +1,192 @@
+/// Strictly legal move generation: pins and checks are resolved up front, so nothing is
+/// generated only to be thrown away.
+namespace hemorook
+
+pub const MAX_MOVES: u64 = 256
+
+@inline(always)
+priv fn emit(mut out: [u32], mut n: u64, from: u64, to: u64, flag: u64) {
+    out[n] = mk_move(from, to, flag).to_u32()
+    n += 1
+}
+
+@inline
+priv fn emit_promos(mut out: [u32], mut n: u64, from: u64, to: u64, flag: u64, noisy: bool, quiet: bool) {
+    if noisy { emit(mut out, mut n, from, to, flag | 3) }
+    if quiet {
+        emit(mut out, mut n, from, to, flag)
+        emit(mut out, mut n, from, to, flag | 1)
+        emit(mut out, mut n, from, to, flag | 2)
+    }
+}
+
+/// En passant removes two pawns from one rank, which no pin mask describes: test it directly.
+@cold
+priv fn ep_legal(t: Tables, p: Pos, from: u64, to: u64) -> bool {
+    let us = p.stm
+    let k = p.king(us)
+    let cap = to ^ 8
+    let occ = (p.occ() ^ bit(from) ^ bit(cap)) | bit(to)
+    let them = p.co[(us ^ 1) & 1] & ~bit(cap)
+    if bishop_att(t, k, occ) & them & (p.pt[BISHOP] | p.pt[QUEEN]) != 0 { return false }
+    if rook_att(t, k, occ) & them & (p.pt[ROOK] | p.pt[QUEEN]) != 0 { return false }
+    if KNIGHT_ATT[k] & them & p.pt[KNIGHT] != 0 { return false }
+    pawn_att(us, k) & them & p.pt[PAWN] == 0
+}
+
+/// Writes legal moves from `out[start..]` and returns the index past the last one. `noisy` asks
+/// for captures and queen promotions, `quiet` for everything else.
+@overflow(wrap)
+pub fn gen_moves(t: Tables, p: Pos, mut out: [u32], start: u64, noisy: bool, quiet: bool) -> u64 {
+    let n = start
+    let us = p.stm & 1
+    let ours = p.co[us]
+    let theirs = p.co[us ^ 1]
+    let occ = ours | theirs
+    let k = p.king(us)
+
+    // King: step onto squares not attacked once the king has left.
+    let km = KING_ATT[k] & ~ours
+    if !quiet { km &= theirs }
+    if !noisy { km &= ~theirs }
+    let occ_nk = occ ^ bit(k)
+    while km != 0 {
+        let to = km.trailing_zeros()
+        km = pop_low(km)
+        if !attacked(t, p, to, us ^ 1, occ_nk) {
+            emit(mut out, mut n, k, to, if theirs & bit(to) != 0 { F_CAPTURE } else { F_QUIET })
+        }
+    }
+    let checkers = p.checkers
+    if checkers != 0 && pop_low(checkers) != 0 { return n }
+
+    // With one checker, other pieces must capture it or block.
+    let target = if checkers != 0 {
+        checkers | t.between[k * 64 + checkers.trailing_zeros()]
+    } else {
+        0xffffffffffffffff
+    }
+
+    if quiet && checkers == 0 {
+        let r = us * 56
+        let kbit = if us == WHITE { WK } else { BK }
+        let qbit = if us == WHITE { WQ } else { BQ }
+        if p.castle & kbit != 0 && occ & (0x60u64 << r) == 0
+            && !attacked(t, p, r + 5, us ^ 1, occ) && !attacked(t, p, r + 6, us ^ 1, occ) {
+            emit(mut out, mut n, r + 4, r + 6, F_CASTLE)
+        }
+        if p.castle & qbit != 0 && occ & (0x0eu64 << r) == 0
+            && !attacked(t, p, r + 3, us ^ 1, occ) && !attacked(t, p, r + 2, us ^ 1, occ) {
+            emit(mut out, mut n, r + 4, r + 2, F_CASTLE)
+        }
+    }
+
+    // Pieces.
+    let want = target & ~ours
+    if !quiet { want &= theirs }
+    if !noisy { want &= ~theirs }
+    for pt in 1u64..5 {
+        let b = ours & p.pt[pt]
+        while b != 0 {
+            let from = b.trailing_zeros()
+            b = pop_low(b)
+            let a = piece_att(t, pt, from, occ) & want
+            if p.pinned & bit(from) != 0 { a &= t.line[k * 64 + from] }
+            while a != 0 {
+                let to = a.trailing_zeros()
+                a = pop_low(a)
+                emit(mut out, mut n, from, to, if theirs & bit(to) != 0 { F_CAPTURE } else { F_QUIET })
+            }
+        }
+    }
+
+    // Pawns.
+    let up: u64 = if us == WHITE { 8 } else { 0xfffffffffffffff8 }
+    let last = if us == WHITE { RANK_8 } else { RANK_1 }
+    let third = if us == WHITE { RANK_3 } else { RANK_6 }
+    let pawns = ours & p.pt[PAWN]
+    let empty = ~occ
+    let one = (if us == WHITE { pawns << 8 } else { pawns >> 8 }) & empty
+    let two = (if us == WHITE { (one & third) << 8 } else { (one & third) >> 8 }) & empty & target
+    one &= target
+    let push = one & ~last
+    if quiet {
+        while push != 0 {
+            let to = push.trailing_zeros()
+            push = pop_low(push)
+            let from = to - up
+            if p.pinned & bit(from) == 0 || t.line[k * 64 + from] & bit(to) != 0 { emit(mut out, mut n, from, to, F_QUIET) }
+        }
+        while two != 0 {
+            let to = two.trailing_zeros()
+            two = pop_low(two)
+            let from = to - up - up
+            if p.pinned & bit(from) == 0 || t.line[k * 64 + from] & bit(to) != 0 { emit(mut out, mut n, from, to, F_DOUBLE) }
+        }
+    }
+    let promo = one & last
+    while promo != 0 {
+        let to = promo.trailing_zeros()
+        promo = pop_low(promo)
+        let from = to - up
+        if p.pinned & bit(from) == 0 || t.line[k * 64 + from] & bit(to) != 0 {
+            emit_promos(mut out, mut n, from, to, F_PROMO, noisy, quiet)
+        }
+    }
+    let ct = theirs & target
+    for side in 0u64..2 {
+        let from_set = if side == 0 { pawns & ~FILE_A } else { pawns & ~FILE_H }
+        let step: u64 = if side == 0 { up - 1 } else { up + 1 }
+        let caps = if us == WHITE { from_set << step } else { from_set >> (0 - step) }
+        caps &= ct
+        while caps != 0 {
+            let to = caps.trailing_zeros()
+            caps = pop_low(caps)
+            let from = to - step
+            if p.pinned & bit(from) != 0 && t.line[k * 64 + from] & bit(to) == 0 { continue }
+            if bit(to) & last != 0 {
+                emit_promos(mut out, mut n, from, to, F_PROMO | F_CAPTURE, noisy, quiet)
+            } else if noisy {
+                emit(mut out, mut n, from, to, F_CAPTURE)
+            }
+        }
+    }
+    if noisy && p.ep != NO_SQ {
+        let c = pawn_att(us ^ 1, p.ep) & pawns
+        while c != 0 {
+            let from = c.trailing_zeros()
+            c = pop_low(c)
+            if ep_legal(t, p, from, p.ep) { emit(mut out, mut n, from, p.ep, F_EP) }
+        }
+    }
+    n
+}
+
+pub fn has_legal(t: Tables, p: Pos) -> bool {
+    let buf: [u32; 256] = [0; 256]
+    gen_moves(t, p, mut buf, 0, true, true) > 0
+}
+
+/// Reads a UCI move against the legal moves of `p`; 0 when it isn't one.
+pub fn parse_move(t: Tables, p: Pos, s: str) -> u64 {
+    let buf: [u32; 256] = [0; 256]
+    let n = gen_moves(t, p, mut buf, 0, true, true)
+    for i in 0..n {
+        let m = buf[i].to_u64()
+        if move_str(m) == s { return m }
+    }
+    0
+}
+
+pub fn perft(t: Tables, p: Pos, depth: u64) -> u64 {
+    let buf: [u32; 256] = [0; 256]
+    let n = gen_moves(t, p, mut buf, 0, true, true)
+    if depth <= 1 { return if depth == 0 { 1 } else { n } }
+    let total: u64 = 0
+    for i in 0..n {
+        let q = p
+        make_move(t, mut q, buf[i].to_u64())
+        total += perft(t, q, depth - 1)
+    }
+    total
+}

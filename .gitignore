@@ -1,0 +1,6 @@
+/build/
+/results/
+/train/data/
+/train/.venv/
+.DS_Store
+.env

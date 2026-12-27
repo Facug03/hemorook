@@ -1,0 +1,217 @@
+/// Bitboards: a1 = bit 0, h8 = bit 63. Leaper attacks are `const` tables baked into the binary;
+/// slider attacks use magic multiplication into one shared table built at startup.
+namespace hemorook
+
+pub const WHITE: u64 = 0
+pub const BLACK: u64 = 1
+
+pub const PAWN: u64 = 0
+pub const KNIGHT: u64 = 1
+pub const BISHOP: u64 = 2
+pub const ROOK: u64 = 3
+pub const QUEEN: u64 = 4
+pub const KING: u64 = 5
+pub const EMPTY: u64 = 12
+
+pub const FILE_A: u64 = 0x0101010101010101
+pub const FILE_H: u64 = 0x8080808080808080
+pub const RANK_1: u64 = 0xff
+pub const RANK_3: u64 = 0xff0000
+pub const RANK_6: u64 = 0xff0000000000
+pub const RANK_8: u64 = 0xff00000000000000
+
+@inline(always) @overflow(wrap)
+pub fn bit(s: u64) -> u64 { 1u64 << s }
+
+@inline(always) @overflow(wrap)
+pub fn pop_low(b: u64) -> u64 { b & (b - 1) }
+
+/// Every square a (df, dr) step list reaches from `s`.
+priv fn leaper(s: u64, steps: [(i64, i64)]) -> u64 {
+    let f = (s & 7).to_i64()
+    let r = (s >> 3).to_i64()
+    let out: u64 = 0
+    for st in steps {
+        let nf = f + st.0
+        let nr = r + st.1
+        if nf >= 0 && nf < 8 && nr >= 0 && nr < 8 { out |= bit((nr * 8 + nf).to_u64()) }
+    }
+    out
+}
+
+priv fn build_leaper(steps: [(i64, i64)]) -> [u64; 64] {
+    let t: [u64; 64] = [0; 64]
+    for s in 0..64 { t[s] = leaper(s, steps) }
+    t
+}
+
+priv const KNIGHT_STEPS: [(i64, i64); 8] = [(1, 2), (2, 1), (2, -1), (1, -2), (-1, -2), (-2, -1), (-2, 1), (-1, 2)]
+priv const KING_STEPS: [(i64, i64); 8] = [(0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0), (-1, 1)]
+priv const WP_STEPS: [(i64, i64); 2] = [(-1, 1), (1, 1)]
+priv const BP_STEPS: [(i64, i64); 2] = [(-1, -1), (1, -1)]
+priv const BISHOP_DIRS: [(i64, i64); 4] = [(1, 1), (1, -1), (-1, -1), (-1, 1)]
+priv const ROOK_DIRS: [(i64, i64); 4] = [(0, 1), (1, 0), (0, -1), (-1, 0)]
+
+pub const KNIGHT_ATT: [u64; 64] = build_leaper(KNIGHT_STEPS)
+pub const KING_ATT: [u64; 64] = build_leaper(KING_STEPS)
+pub const WPAWN_ATT: [u64; 64] = build_leaper(WP_STEPS)
+pub const BPAWN_ATT: [u64; 64] = build_leaper(BP_STEPS)
+
+@inline(always)
+pub fn pawn_att(c: u64, s: u64) -> u64 {
+    if c == WHITE { WPAWN_ATT[s & 63] } else { BPAWN_ATT[s & 63] }
+}
+
+/// Slow ray walk, used to fill the tables and to check them in tests.
+pub fn ray_attacks(s: u64, occ: u64, bishop: bool) -> u64 {
+    let out: u64 = 0
+    for d in 0..4 {
+        let st = if bishop { BISHOP_DIRS[d] } else { ROOK_DIRS[d] }
+        let f = (s & 7).to_i64() + st.0
+        let r = (s >> 3).to_i64() + st.1
+        while f >= 0 && f < 8 && r >= 0 && r < 8 {
+            let b = bit((r * 8 + f).to_u64())
+            out |= b
+            if occ & b != 0 { break }
+            f += st.0
+            r += st.1
+        }
+    }
+    out
+}
+
+/// The squares whose occupancy matters: the empty-board rays without the edge they run into.
+priv fn relevant(s: u64, bishop: bool) -> u64 {
+    let edges_r = (RANK_1 | RANK_8) & ~(RANK_1 << (s & 56))
+    let edges_f = (FILE_A | FILE_H) & ~(FILE_A << (s & 7))
+    ray_attacks(s, 0, bishop) & ~(edges_r | edges_f)
+}
+
+@derive(Copy)
+pub struct Magic {
+    pub mask: u64
+    pub mul: u64
+    pub off: u64
+    pub shift: u64
+}
+
+/// Read-only lookup tables shared by every search thread.
+pub struct Tables {
+    pub bm: [Magic; 64]
+    pub rm: [Magic; 64]
+    pub att: Vec<u64>
+    pub between: Vec<u64>
+    pub line: Vec<u64>
+}
+
+@overflow(wrap)
+priv fn next_rand(mut x: u64) -> u64 {
+    x ^= x >> 12
+    x ^= x << 25
+    x ^= x >> 27
+    x * 2685821657736338717
+}
+
+@inline(always) @overflow(wrap)
+priv fn magic_index(m: Magic, occ: u64) -> u64 {
+    m.off + (((occ & m.mask) * m.mul) >> m.shift)
+}
+
+/// Finds a collision-free multiplier for one square and appends its attack table.
+@overflow(wrap)
+priv fn find_magic(s: u64, bishop: bool, mut att: Vec<u64>, mut seed: u64) -> Magic {
+    let mask = relevant(s, bishop)
+    let n = bit(mask.popcount())
+    let occs: Vec<u64> = Vec.with_capacity(n)
+    let refs: Vec<u64> = Vec.with_capacity(n)
+    let sub: u64 = 0
+    for _i in 0..n {
+        occs.push(sub)
+        refs.push(ray_attacks(s, sub, bishop))
+        sub = (sub - mask) & mask
+    }
+    let off = att.len()
+    for _i in 0..n { att.push(0) }
+    let epoch: Vec<u32> = Vec.filled(n, 0)
+    let tries: u32 = 0
+    loop {
+        let mul = next_rand(mut seed) & next_rand(mut seed) & next_rand(mut seed)
+        if ((mask * mul) >> 56).popcount() < 6 { continue }
+        tries += 1
+        let m = Magic { mask, mul, off, shift: 64 - mask.popcount() }
+        let ok = true
+        for i in 0..n {
+            let k = magic_index(m, occs[i]) - off
+            if epoch[k] != tries {
+                epoch[k] = tries
+                att[off + k] = refs[i]
+            } else if att[off + k] != refs[i] {
+                ok = false
+                break
+            }
+        }
+        if ok { return m }
+    }
+}
+
+pub fn Tables.new() -> Tables {
+    let zero = Magic { mask: 0, mul: 0, off: 0, shift: 0 }
+    let bm: [Magic; 64] = [zero; 64]
+    let rm: [Magic; 64] = [zero; 64]
+    let att: Vec<u64> = Vec.with_capacity(107648)
+    let seed: u64 = 1070372
+    for s in 0..64 {
+        rm[s] = find_magic(s, false, mut att, mut seed)
+        bm[s] = find_magic(s, true, mut att, mut seed)
+    }
+    let between: Vec<u64> = Vec.filled(4096, 0)
+    let line: Vec<u64> = Vec.filled(4096, 0)
+    for a in 0u64..64 {
+        for b in 0u64..64 {
+            if a == b { continue }
+            for k in 0u64..2 {
+                let bishop = k == 1
+                if ray_attacks(a, 0, bishop) & bit(b) == 0 { continue }
+                between[a * 64 + b] = ray_attacks(a, bit(b), bishop) & ray_attacks(b, bit(a), bishop)
+                line[a * 64 + b] = (ray_attacks(a, 0, bishop) & ray_attacks(b, 0, bishop)) | bit(a) | bit(b)
+            }
+        }
+    }
+    Tables { bm, rm, att: move att, between: move between, line: move line }
+}
+
+@inline(always)
+pub fn bishop_att(t: Tables, s: u64, occ: u64) -> u64 { t.att[magic_index(t.bm[s & 63], occ)] }
+
+@inline(always)
+pub fn rook_att(t: Tables, s: u64, occ: u64) -> u64 { t.att[magic_index(t.rm[s & 63], occ)] }
+
+@inline(always)
+pub fn queen_att(t: Tables, s: u64, occ: u64) -> u64 { bishop_att(t, s, occ) | rook_att(t, s, occ) }
+
+@inline(always)
+pub fn piece_att(t: Tables, pt: u64, s: u64, occ: u64) -> u64 {
+    if pt == KNIGHT { KNIGHT_ATT[s & 63] }
+    else if pt == BISHOP { bishop_att(t, s, occ) }
+    else if pt == ROOK { rook_att(t, s, occ) }
+    else if pt == QUEEN { queen_att(t, s, occ) }
+    else { KING_ATT[s & 63] }
+}
+
+test "magic attacks match the ray walk" {
+    let t = Tables.new()
+    let seed: u64 = 99
+    for s in 0u64..64 {
+        for _i in 0u64..200 {
+            let occ = next_rand(mut seed) & next_rand(mut seed)
+            assert bishop_att(t, s, occ) == ray_attacks(s, occ, true)
+            assert rook_att(t, s, occ) == ray_attacks(s, occ, false)
+        }
+    }
+}
+
+test "leapers stay on the board" {
+    assert KNIGHT_ATT[0].popcount() == 2 && KNIGHT_ATT[27].popcount() == 8
+    assert KING_ATT[0].popcount() == 3 && KING_ATT[27].popcount() == 8
+    assert WPAWN_ATT[8] == bit(17) && BPAWN_ATT[17] == bit(8) | bit(10)
+}

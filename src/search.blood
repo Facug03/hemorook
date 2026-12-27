@@ -1,0 +1,776 @@
+/// Principal variation search. Each thread owns a `Worker`; `Env` is what they share.
+namespace hemorook
+
+pub const MAX_PLY: u64 = 120
+
+/// Pruning switches, so a match can measure one technique at a time (UCI option `DevOff`).
+pub const X_NMP: u64 = 1
+pub const X_LMR: u64 = 2
+pub const X_RFP: u64 = 4
+pub const X_LMP: u64 = 8
+pub const X_FUT: u64 = 16
+pub const X_SEE: u64 = 32
+pub const X_SING: u64 = 64
+pub const X_CONT: u64 = 128
+pub const X_CORR: u64 = 256
+pub const X_IIR: u64 = 512
+pub const X_HISTP: u64 = 1024
+pub const X_RAZOR: u64 = 2048
+pub const X_PROBCUT: u64 = 4096
+pub const X_CAPH: u64 = 8192
+
+pub struct Limits {
+    pub start: u64
+    pub soft: u64
+    pub hard: u64
+    pub depth: u64
+    pub nodes: u64
+    pub quiet: bool
+}
+
+pub struct Env {
+    pub tb: Tables
+    pub net: Net
+    pub tt: Tt
+    pub lmr: Vec<i64>
+    pub stop: Atomic<bool>
+    /// Set while pondering or in `go infinite`: the clock does not count yet.
+    pub hold: Atomic<bool>
+    pub start: Atomic<u64>
+    pub nodes: Vec<Atomic<u64>>
+    pub off: u64
+}
+
+@derive(Copy)
+pub struct Stk {
+    pub eval: i64
+    pub mv: u64
+    pub pc_to: u64
+    pub killer: u64
+    pub excluded: u64
+    pub fails: u64
+}
+
+pub struct Worker {
+    pub id: u64
+    pub ps: Vec<Pos>
+    pub ss: Vec<Stk>
+    pub keys: Vec<u64>
+    pub kbase: u64
+    pub mv: Vec<u32>
+    pub sc: Vec<i64>
+    pub sp: u64
+    pub hist: Vec<i16>
+    pub caph: Vec<i16>
+    pub cont: Vec<i16>
+    pub corr: Vec<i16>
+    pub pv: Vec<u32>
+    pub pvn: Vec<u64>
+    pub nodes: u64
+    pub seldepth: u64
+    pub root_nodes: Vec<u64>
+    pub best: u64
+    pub score: i64
+    pub done_depth: u64
+    pub nmp_min: u64
+    pub acc: Vec<i16>
+    pub acc_ok: Vec<bool>
+}
+
+priv const PC_NONE: u64 = 768
+priv const CORR_N: u64 = 16384
+
+pub fn Worker.new(id: u64) -> Worker {
+    Worker {
+        id,
+        ps: Vec.filled(MAX_PLY + 8, Pos.empty()),
+        ss: Vec.filled(MAX_PLY + 8, Stk { eval: 0, mv: 0, pc_to: PC_NONE, killer: 0, excluded: 0, fails: 0 }),
+        keys: Vec.filled(MAX_PLY + 1200, 0),
+        kbase: 0,
+        mv: Vec.filled((MAX_PLY + 16) * 256, 0),
+        sc: Vec.filled((MAX_PLY + 16) * 256, 0),
+        sp: 0,
+        hist: Vec.filled(2 * 4096 * 4, 0),
+        caph: Vec.filled(768 * 6, 0),
+        cont: Vec.filled(769 * 768, 0),
+        corr: Vec.filled(CORR_N * 6, 0),
+        pv: Vec.filled((MAX_PLY + 8) * (MAX_PLY + 8), 0),
+        pvn: Vec.filled(MAX_PLY + 8, 0),
+        nodes: 0,
+        seldepth: 0,
+        root_nodes: Vec.filled(4096, 0),
+        best: 0,
+        score: 0,
+        done_depth: 0,
+        nmp_min: 0,
+        acc: Vec.filled((MAX_PLY + 8) * 2 * HL, 0),
+        acc_ok: Vec.filled(MAX_PLY + 8, false)
+    }
+}
+
+pub fn Worker.reset(mut w: Worker) {
+    std.slice.fill(mut w.hist, 0)
+    std.slice.fill(mut w.caph, 0)
+    std.slice.fill(mut w.cont, 0)
+    std.slice.fill(mut w.corr, 0)
+}
+
+pub fn build_lmr() -> Vec<i64> {
+    let t: Vec<i64> = Vec.filled(4096, 0)
+    for d in 1u64..64 {
+        for m in 1u64..64 {
+            t[d * 64 + m] = (1024.0f64 * (0.80 + std.f64.ln(d.to_f64()) * std.f64.ln(m.to_f64()) / 2.25)).to_i64()
+        }
+    }
+    t
+}
+
+@inline(always) priv fn imin(a: i64, b: i64) -> i64 { if a < b { a } else { b } }
+@inline(always) priv fn imax(a: i64, b: i64) -> i64 { if a > b { a } else { b } }
+@inline(always) priv fn iabs(a: i64) -> i64 { if a < 0 { 0 - a } else { a } }
+@inline(always) priv fn iclamp(x: i64, lo: i64, hi: i64) -> i64 { imax(lo, imin(hi, x)) }
+
+/// Moves a history cell toward `bonus`, saturating at 16384.
+@inline(always) @overflow(wrap)
+priv fn bump(mut h: i16, bonus: i64) {
+    let v = h.to_i64()
+    h = (v + bonus - v * iabs(bonus) / 16384).to_i16()
+}
+
+/// Quiet history is split by whether the from and to squares are attacked by pawns.
+@inline(always)
+priv fn hist_at(stm: u64, m: u64, threats: u64) -> u64 {
+    let a: u64 = if threats & bit(m_from(m)) != 0 { 1 } else { 0 }
+    let b: u64 = if threats & bit(m_to(m)) != 0 { 2 } else { 0 }
+    ((a | b) * 2 + stm) * 4096 + (m & 4095)
+}
+
+@inline
+priv fn pawn_threats(p: Pos) -> u64 {
+    if p.stm == WHITE {
+        let b = p.pieces(BLACK, PAWN)
+        ((b & ~FILE_A) >> 9) | ((b & ~FILE_H) >> 7)
+    } else {
+        let b = p.pieces(WHITE, PAWN)
+        ((b & ~FILE_A) << 7) | ((b & ~FILE_H) << 9)
+    }
+}
+
+@inline(always)
+priv fn cont_at(w: Worker, ply: u64, back: u64, pc_to: u64) -> u64 {
+    let prev = if ply >= back { w.ss[ply - back].pc_to } else { PC_NONE }
+    prev * 768 + pc_to
+}
+
+@inline @overflow(wrap)
+priv fn quiet_score(e: Env, w: Worker, ply: u64, m: u64, threats: u64) -> i64 {
+    let p = w.ps[ply]
+    let h = w.hist[hist_at(p.stm, m, threats)].to_i64()
+    if e.off & X_CONT == 0 {
+        let pt = p.at(m_from(m)) * 64 + m_to(m)
+        h += w.cont[cont_at(w, ply, 1, pt)].to_i64() + w.cont[cont_at(w, ply, 2, pt)].to_i64()
+            + w.cont[cont_at(w, ply, 4, pt)].to_i64() / 2
+    }
+    h
+}
+
+@inline @overflow(wrap)
+priv fn update_quiet(mut w: Worker, ply: u64, m: u64, threats: u64, bonus: i64) {
+    let stm = w.ps[ply].stm
+    let pt = w.ps[ply].at(m_from(m)) * 64 + m_to(m)
+    let hi = hist_at(stm, m, threats)
+    bump(mut w.hist[hi], bonus)
+    let c1 = cont_at(w, ply, 1, pt)
+    let c2 = cont_at(w, ply, 2, pt)
+    let c4 = cont_at(w, ply, 4, pt)
+    bump(mut w.cont[c1], bonus)
+    bump(mut w.cont[c2], bonus)
+    bump(mut w.cont[c4], bonus / 2)
+}
+
+@inline(always)
+priv fn cap_at(p: Pos, m: u64) -> u64 {
+    let v = if is_capture(m) { victim_type(p, m) } else { 5 }
+    (p.at(m_from(m)) * 64 + m_to(m)) * 6 + v
+}
+
+@inline @overflow(wrap)
+priv fn corrected(e: Env, w: Worker, ply: u64, raw: i64) -> i64 {
+    let p = w.ps[ply]
+    let v = raw * (220 - imin(p.half.to_i64(), 100)) / 220
+    if e.off & X_CORR == 0 {
+        let s = p.stm * CORR_N
+        v += (w.corr[s + (p.pawn_key & 16383)].to_i64()
+            + w.corr[CORR_N * 2 + s + (p.np_key[0] & 16383)].to_i64()
+            + w.corr[CORR_N * 4 + s + (p.np_key[1] & 16383)].to_i64()) / 24
+    }
+    iclamp(v, 0 - MATE_IN + 1, MATE_IN - 1)
+}
+
+@inline @overflow(wrap)
+priv fn bump_corr(mut h: i16, bonus: i64) {
+    let v = h.to_i64()
+    h = (v + bonus - v * iabs(bonus) / 1024).to_i16()
+}
+
+@overflow(wrap)
+priv fn update_corr(mut w: Worker, ply: u64, diff: i64, depth: i64) {
+    let b = iclamp(diff * depth / 8, -256, 256)
+    let s = w.ps[ply].stm * CORR_N
+    let a = s + (w.ps[ply].pawn_key & 16383)
+    let c = CORR_N * 2 + s + (w.ps[ply].np_key[0] & 16383)
+    let d = CORR_N * 4 + s + (w.ps[ply].np_key[1] & 16383)
+    bump_corr(mut w.corr[a], b)
+    bump_corr(mut w.corr[c], b)
+    bump_corr(mut w.corr[d], b)
+}
+
+priv fn is_draw(e: Env, w: Worker, ply: u64) -> bool {
+    let p = w.ps[ply]
+    if p.half >= 100 { return p.checkers == 0 || has_legal(e.tb, p) }
+    if p.pt[PAWN] | p.pt[ROOK] | p.pt[QUEEN] == 0 && p.occ().popcount() <= 3 { return true }
+    let at = w.kbase + ply
+    let back = if p.half < at { p.half } else { at }
+    let seen: u64 = 0
+    let i: u64 = 4
+    while i <= back {
+        if w.keys[at - i] == p.key {
+            if i < ply { return true }
+            seen += 1
+            if seen == 2 { return true }
+        }
+        i += 2
+    }
+    false
+}
+
+@inline
+priv fn play(e: Env, mut w: Worker, ply: u64, m: u64) {
+    w.ss[ply].mv = m
+    w.ss[ply].pc_to = w.ps[ply].at(m_from(m)) * 64 + m_to(m)
+    w.ps[ply + 1] = w.ps[ply]
+    make_move(e.tb, mut w.ps[ply + 1], m)
+    w.keys[w.kbase + ply + 1] = w.ps[ply + 1].key
+    w.nodes += 1
+    w.pvn[ply + 1] = 0
+    w.acc_ok[ply + 1] = false
+}
+
+@cold
+priv fn poll(e: Env, w: Worker, lim: Limits) {
+    e.nodes[w.id].store(w.nodes, .Relaxed)
+    if w.id != 0 { return }
+    if lim.nodes != 0 && w.nodes >= lim.nodes { e.stop.store(true, .Relaxed) }
+    if lim.hard != 0 && !e.hold.load(.Relaxed)
+        && std.perf.now_ns() - e.start.load(.Relaxed) >= lim.hard { e.stop.store(true, .Relaxed) }
+}
+
+/// Ordering keys hold `score << 16 | move`, so selection touches a single array.
+@inline(always) @overflow(wrap)
+priv fn pack(score: i64, m: u64) -> i64 { (score << 16) | m.to_i64() }
+
+/// Brings the best-scored remaining move to `i` and returns its key.
+@inline
+priv fn pick(mut w: Worker, i: u64, end: u64) -> i64 {
+    let xs = w.sc.slice_mut(i, end)
+    let b: u64 = 0
+    let top = xs[0]
+    for j in 1..xs.len() {
+        if xs[j] > top {
+            top = xs[j]
+            b = j
+        }
+    }
+    xs[b] = xs[0]
+    xs[0] = top
+    top
+}
+
+priv const GOOD_CAP: i64 = 100000000
+priv const TT_FIRST: i64 = 1000000000
+
+@inline @overflow(wrap)
+priv fn noisy_score(w: Worker, ply: u64, m: u64) -> i64 {
+    let p = w.ps[ply]
+    let v: i64 = w.caph[cap_at(p, m)].to_i64() / 8
+    if is_capture(m) { v += SEE_VAL[victim_type(p, m)] * 16 }
+    if is_promo(m) { v += SEE_VAL[promo_type(m)] * 16 }
+    v
+}
+
+@overflow(wrap)
+priv fn qsearch(e: Env, mut w: Worker, lim: Limits, alpha0: i64, beta: i64, ply: u64) -> i64 {
+    if w.nodes & 1023 == 0 { poll(e, w, lim) }
+    if e.stop.load(.Relaxed) { return 0 }
+    if ply > w.seldepth { w.seldepth = ply }
+    if is_draw(e, w, ply) { return 0 }
+    if ply >= MAX_PLY { return evaluate(e, mut w, ply) }
+    let alpha = alpha0
+    let pv = beta - alpha > 1
+    let key = w.ps[ply].key
+    let d = e.tt.probe(key)
+    let tm: u64 = 0
+    if d != 0 {
+        tm = tt_move(d)
+        let s = score_from_tt(tt_score(d), ply)
+        let b = tt_bound(d)
+        if !pv && (b == B_EXACT || (b == B_LOWER && s >= beta) || (b == B_UPPER && s <= alpha)) { return s }
+    }
+    let in_check = w.ps[ply].checkers != 0
+    let raw = NO_EVAL
+    let best = 0 - MATE + ply.to_i64()
+    let fut = 0 - INF
+    if !in_check {
+        raw = if d != 0 && tt_eval(d) != NO_EVAL { tt_eval(d) } else { evaluate(e, mut w, ply) }
+        best = corrected(e, w, ply, raw)
+        if d != 0 {
+            let s = score_from_tt(tt_score(d), ply)
+            let b = tt_bound(d)
+            if b == B_EXACT || (b == B_LOWER && s > best) || (b == B_UPPER && s < best) { best = s }
+        }
+        if best >= beta {
+            if d == 0 { e.tt.store(key, 0, score_to_tt(best, ply), raw, 0, B_LOWER, false) }
+            return best
+        }
+        if best > alpha { alpha = best }
+        fut = best + 150
+    }
+    let base = w.sp
+    let end = gen_moves(e.tb, w.ps[ply], mut w.mv, base, true, in_check)
+    if in_check && end == base { return best }
+    for i in base..end {
+        let m = w.mv[i].to_u64()
+        w.sc[i] = pack(if m == tm { TT_FIRST } else if is_noisy(m) { GOOD_CAP + noisy_score(w, ply, m) } else { quiet_score(e, w, ply, m, 0) }, m)
+    }
+    w.sp = end
+    let bm: u64 = 0
+    for i in base..end {
+        let m = (pick(mut w, i, end) & 0xffff).to_u64()
+        if best > 0 - MATE_IN {
+            if !in_check {
+                if fut <= alpha && !is_promo(m) {
+                    let g = fut + SEE_VAL[victim_type(w.ps[ply], m)]
+                    if g <= alpha {
+                        best = imax(best, g)
+                        continue
+                    }
+                }
+                if !see_ge(e.tb, w.ps[ply], m, 0) { continue }
+            } else if !is_noisy(m) { break }
+        }
+        play(e, mut w, ply, m)
+        let s = 0 - qsearch(e, mut w, lim, 0 - beta, 0 - alpha, ply + 1)
+        if e.stop.load(.Relaxed) {
+            w.sp = base
+            return 0
+        }
+        if s > best {
+            best = s
+            if s > alpha {
+                alpha = s
+                bm = m
+                if s >= beta { break }
+            }
+        }
+    }
+    w.sp = base
+    e.tt.store(key, bm, score_to_tt(best, ply), raw, 0, if best >= beta { B_LOWER } else { B_UPPER }, false)
+    best
+}
+
+@overflow(wrap)
+priv fn search(e: Env, mut w: Worker, lim: Limits, alpha0: i64, beta0: i64, depth0: i64, ply: u64, cut: bool) -> i64 {
+    let depth = depth0
+    if depth <= 0 { return qsearch(e, mut w, lim, alpha0, beta0, ply) }
+    if w.nodes & 1023 == 0 { poll(e, w, lim) }
+    if e.stop.load(.Relaxed) { return 0 }
+    let alpha = alpha0
+    let beta = beta0
+    let pv = beta - alpha > 1
+    let root = ply == 0
+    w.pvn[ply] = 0
+    if ply > w.seldepth { w.seldepth = ply }
+    if !root {
+        if is_draw(e, w, ply) { return 1 - (w.nodes & 2).to_i64() }
+        if ply >= MAX_PLY { return evaluate(e, mut w, ply) }
+        alpha = imax(alpha, ply.to_i64() - MATE)
+        beta = imin(beta, MATE - ply.to_i64() - 1)
+        if alpha >= beta { return alpha }
+    }
+    let off = e.off
+    let key = w.ps[ply].key
+    let excluded = w.ss[ply].excluded
+    let in_check = w.ps[ply].checkers != 0
+    let d: u64 = if excluded != 0 { 0 } else { e.tt.probe(key) }
+    let tm: u64 = if d != 0 { tt_move(d) } else { 0 }
+    let ts: i64 = if d != 0 { score_from_tt(tt_score(d), ply) } else { 0 }
+    let tbd = tt_bound(d)
+    let was_pv = pv || (d != 0 && tt_pv(d))
+    if !pv && d != 0 && tt_depth(d) >= depth && w.ps[ply].half < 90
+        && (tbd == B_EXACT || (tbd == B_LOWER && ts >= beta) || (tbd == B_UPPER && ts <= alpha)) {
+        return ts
+    }
+
+    let raw = NO_EVAL
+    let ev: i64 = 0 - INF
+    let improving = false
+    if excluded != 0 {
+        ev = w.ss[ply].eval
+    } else if !in_check {
+        raw = if d != 0 && tt_eval(d) != NO_EVAL { tt_eval(d) } else { evaluate(e, mut w, ply) }
+        ev = corrected(e, w, ply, raw)
+        if d == 0 { e.tt.store(key, 0, 0, raw, 0, B_NONE, was_pv) }
+    }
+    w.ss[ply].eval = ev
+    if !in_check && ply >= 2 { improving = ev > w.ss[ply - 2].eval }
+    // A bounded table score is a better guess than the static evaluation.
+    let guess = ev
+    if d != 0 && !in_check && (tbd == B_EXACT || (tbd == B_LOWER && ts > ev) || (tbd == B_UPPER && ts < ev)) { guess = ts }
+    w.ss[ply + 1].killer = 0
+    w.ss[ply + 1].fails = 0
+
+    if !pv && !in_check && excluded == 0 {
+        let imp: i64 = if improving { 1 } else { 0 }
+        if off & X_RFP == 0 && depth <= 9 && guess - 80 * (depth - imp) >= beta && beta > 0 - MATE_IN && guess < MATE_IN {
+            return beta + (guess - beta) / 3
+        }
+        if off & X_RAZOR == 0 && depth <= 3 && guess + 300 + 250 * depth * depth <= alpha {
+            let s = qsearch(e, mut w, lim, alpha, alpha + 1, ply)
+            if s <= alpha { return s }
+        }
+        if off & X_NMP == 0 && depth >= 3 && guess >= beta && ev >= beta - 20 * depth + 150 && ply >= w.nmp_min
+            && beta > 0 - MATE_IN && (ply == 0 || w.ss[ply - 1].mv != 0) && w.ps[ply].has_pieces(w.ps[ply].stm) {
+            let r = 4 + depth / 3 + imin((guess - beta) / 200, 3)
+            w.ss[ply].mv = 0
+            w.ss[ply].pc_to = PC_NONE
+            w.ps[ply + 1] = w.ps[ply]
+            make_null(e.tb, mut w.ps[ply + 1])
+            w.keys[w.kbase + ply + 1] = w.ps[ply + 1].key
+            w.acc_ok[ply + 1] = false
+            let s = 0 - search(e, mut w, lim, 0 - beta, 1 - beta, depth - r, ply + 1, !cut)
+            if e.stop.load(.Relaxed) { return 0 }
+            if s >= beta {
+                if s >= MATE_IN { s = beta }
+                if depth < 14 || w.nmp_min != 0 { return s }
+                // Deep cutoffs are verified without null moves, against zugzwang.
+                w.nmp_min = ply + ((depth - r) * 3 / 4).to_u64()
+                let v = search(e, mut w, lim, beta - 1, beta, depth - r, ply, false)
+                w.nmp_min = 0
+                if v >= beta { return s }
+            }
+        }
+        let pb = beta + 200
+        if off & X_PROBCUT == 0 && depth >= 5 && beta < MATE_IN && beta > 0 - MATE_IN
+            && !(d != 0 && tt_depth(d) >= depth - 3 && ts < pb) {
+            let base = w.sp
+            let end = gen_moves(e.tb, w.ps[ply], mut w.mv, base, true, false)
+            for i in base..end { w.sc[i] = pack(noisy_score(w, ply, w.mv[i].to_u64()), w.mv[i].to_u64()) }
+            w.sp = end
+            for i in base..end {
+                let m = (pick(mut w, i, end) & 0xffff).to_u64()
+                if !see_ge(e.tb, w.ps[ply], m, pb - ev) { continue }
+                play(e, mut w, ply, m)
+                let s = 0 - qsearch(e, mut w, lim, 0 - pb, 1 - pb, ply + 1)
+                if s >= pb { s = 0 - search(e, mut w, lim, 0 - pb, 1 - pb, depth - 4, ply + 1, !cut) }
+                if e.stop.load(.Relaxed) {
+                    w.sp = base
+                    return 0
+                }
+                if s >= pb {
+                    w.sp = base
+                    e.tt.store(key, m, score_to_tt(s, ply), raw, depth - 3, B_LOWER, was_pv)
+                    return s
+                }
+            }
+            w.sp = base
+        }
+    }
+    if off & X_IIR == 0 && depth >= 4 && tm == 0 && excluded == 0 && (pv || cut) { depth -= 1 }
+
+    let base = w.sp
+    let end = gen_moves(e.tb, w.ps[ply], mut w.mv, base, true, true)
+    if end == base { return if in_check { ply.to_i64() - MATE } else { 0 } }
+    let threats = pawn_threats(w.ps[ply])
+    let killer = w.ss[ply].killer
+    // The table move goes first; the others are scored only if it does not cut.
+    let first = base
+    if tm != 0 {
+        for i in base..end {
+            if w.mv[i].to_u64() == tm {
+                w.mv[i] = w.mv[base]
+                w.mv[base] = tm.to_u32()
+                first = base + 1
+                break
+            }
+        }
+    }
+    w.sp = end
+
+    let best = 0 - INF
+    let bm: u64 = 0
+    let count: i64 = 0
+    let quiets: [u32; 64] = [0; 64]
+    let caps: [u32; 32] = [0; 32]
+    let nq: u64 = 0
+    let nc: u64 = 0
+    let skip_quiets = false
+    let scored = false
+    let i = base
+    while i < end {
+        if i == first && !scored {
+            scored = true
+            score_moves(e, mut w, ply, first, end, threats, killer)
+        }
+        let k = if i < first { pack(TT_FIRST, tm) } else { pick(mut w, i, end) }
+        let m = (k & 0xffff).to_u64()
+        let ms = k >> 16
+        let noisy = is_noisy(m)
+        // Losing captures are found out only when reached, then sent behind the quiets.
+        if noisy && i >= first && ms >= GOOD_CAP / 2 && !see_ge(e.tb, w.ps[ply], m, 0) {
+            w.sc[i] = pack(ms - GOOD_CAP * 2, m)
+            continue
+        }
+        i += 1
+        if m == excluded { continue }
+        if skip_quiets && !noisy { continue }
+        count += 1
+        let hs: i64 = if noisy { w.caph[cap_at(w.ps[ply], m)].to_i64() } else if i <= first && m == tm { quiet_score(e, w, ply, m, threats) } else { ms - (if m == killer { 20000 } else { 0 }) }
+        let red = e.lmr[(imin(depth, 63) * 64 + imin(count, 63)).to_u64()]
+
+        if !root && best > 0 - MATE_IN && w.ps[ply].has_pieces(w.ps[ply].stm) {
+            let ld = imax(depth - red / 1024, 0)
+            if !noisy {
+                if off & X_LMP == 0 && !in_check && count > (3 + depth * depth) / (if improving { 1 } else { 2 }) + 1 {
+                    skip_quiets = true
+                }
+                if off & X_FUT == 0 && !in_check && ld <= 8 && ev + 110 + 95 * ld <= alpha { skip_quiets = true }
+                if off & X_HISTP == 0 && ld <= 4 && hs < -5000 * depth { continue }
+                if off & X_SEE == 0 && ld <= 8 && !see_ge(e.tb, w.ps[ply], m, -25 * ld * ld) { continue }
+            } else if off & X_SEE == 0 && depth <= 7 && ms < GOOD_CAP / 2 && !see_ge(e.tb, w.ps[ply], m, -95 * depth) {
+                continue
+            }
+        }
+
+        let ext: i64 = 0
+        if off & X_SING == 0 && !root && m == tm && excluded == 0 && depth >= 7 && ply < 2 * w.done_depth + 8
+            && tt_depth(d) >= depth - 3 && tbd & B_LOWER != 0 && iabs(ts) < MATE_IN {
+            let sb = ts - 2 * depth
+            w.ss[ply].excluded = m
+            let s = search(e, mut w, lim, sb - 1, sb, (depth - 1) / 2, ply, cut)
+            w.ss[ply].excluded = 0
+            w.ss[ply].eval = ev
+            if e.stop.load(.Relaxed) {
+                w.sp = base
+                return 0
+            }
+            if s < sb {
+                ext = if !pv && s < sb - 20 { 2 } else { 1 }
+            } else if sb >= beta {
+                w.sp = base
+                return sb
+            } else if ts >= beta {
+                ext = -2
+            } else if cut {
+                ext = -1
+            }
+        }
+
+        let before = w.nodes
+        if noisy { if nc < 32 { caps[nc] = m.to_u32(); nc += 1 } }
+        else if nq < 64 { quiets[nq] = m.to_u32(); nq += 1 }
+        play(e, mut w, ply, m)
+        let nd = depth - 1 + ext
+        let s: i64 = 0
+        if off & X_LMR == 0 && depth >= 2 && count > (if root { 2 } else { 1 }) && (!noisy || ms < GOOD_CAP / 2 || cut) {
+            let r = red
+            if noisy { r = r * 2 / 3 }
+            if cut { r += 1536 }
+            if was_pv { r -= 1024 }
+            if !improving { r += 512 }
+            if w.ps[ply + 1].checkers != 0 { r -= 1024 }
+            if m == killer { r -= 1024 }
+            if w.ss[ply + 1].fails > 3 { r += 768 }
+            r -= if noisy { hs / 8 } else { hs / 8 }
+            let rd = iclamp(nd - r / 1024, 1, nd + 1)
+            if nd < 1 { rd = nd }
+            s = 0 - search(e, mut w, lim, 0 - alpha - 1, 0 - alpha, rd, ply + 1, true)
+            if s > alpha && rd < nd {
+                if s > best + 50 + 2 * nd { nd += 1 }
+                if rd < nd { s = 0 - search(e, mut w, lim, 0 - alpha - 1, 0 - alpha, nd, ply + 1, !cut) }
+            }
+        } else if !pv || count > 1 {
+            s = 0 - search(e, mut w, lim, 0 - alpha - 1, 0 - alpha, nd, ply + 1, !cut)
+        }
+        if pv && (count == 1 || s > alpha) {
+            s = 0 - search(e, mut w, lim, 0 - beta, 0 - alpha, nd, ply + 1, false)
+        }
+        if e.stop.load(.Relaxed) {
+            w.sp = base
+            return 0
+        }
+        if root { w.root_nodes[m & 4095] += w.nodes - before }
+        if s > best {
+            best = s
+            if s > alpha {
+                alpha = s
+                bm = m
+                if pv { save_pv(mut w, ply, m) }
+                if s >= beta { break }
+            }
+        }
+    }
+    w.sp = base
+    if count == 0 { return if excluded != 0 { alpha } else { best } }
+
+    if best >= beta {
+        w.ss[ply].fails += 1
+        let bonus = imin(170 * depth - 100, 1800)
+        if !is_noisy(bm) {
+            w.ss[ply].killer = bm
+            update_quiet(mut w, ply, bm, threats, bonus)
+            for k in 0..nq { if quiets[k].to_u64() != bm { update_quiet(mut w, ply, quiets[k].to_u64(), threats, 0 - bonus) } }
+        } else if off & X_CAPH == 0 {
+            let at = cap_at(w.ps[ply], bm)
+            bump(mut w.caph[at], bonus)
+        }
+        if off & X_CAPH == 0 {
+            for k in 0..nc {
+                let c = caps[k].to_u64()
+                if c != bm {
+                    let at = cap_at(w.ps[ply], c)
+                    bump(mut w.caph[at], 0 - bonus)
+                }
+            }
+        }
+    }
+    if excluded == 0 {
+        let b = if best >= beta { B_LOWER } else if bm != 0 { B_EXACT } else { B_UPPER }
+        if !in_check && (bm == 0 || !is_noisy(bm)) && !(b == B_LOWER && best <= ev) && !(b == B_UPPER && best >= ev) {
+            update_corr(mut w, ply, best - ev, depth)
+        }
+        e.tt.store(key, bm, score_to_tt(best, ply), raw, depth, b, was_pv)
+    }
+    best
+}
+
+@inline @overflow(wrap)
+priv fn score_moves(e: Env, mut w: Worker, ply: u64, from: u64, end: u64, threats: u64, killer: u64) {
+    for i in from..end {
+        let m = w.mv[i].to_u64()
+        let v = if is_noisy(m) {
+            GOOD_CAP + noisy_score(w, ply, m)
+        } else {
+            quiet_score(e, w, ply, m, threats) + (if m == killer { 20000 } else { 0 })
+        }
+        w.sc[i] = pack(v, m)
+    }
+}
+
+@inline
+priv fn save_pv(mut w: Worker, ply: u64, m: u64) {
+    let row = MAX_PLY + 8
+    let n = w.pvn[ply + 1]
+    w.pv[ply * row] = m.to_u32()
+    for k in 0..n { w.pv[ply * row + 1 + k] = w.pv[(ply + 1) * row + k] }
+    w.pvn[ply] = n + 1
+}
+
+priv fn score_str(s: i64) -> str {
+    if s >= MATE_IN { "mate ${(MATE - s + 1) / 2}" }
+    else if s <= 0 - MATE_IN { "mate ${0 - (MATE + s) / 2}" }
+    else { "cp $s" }
+}
+
+pub fn total_nodes(e: Env) -> u64 {
+    let n: u64 = 0
+    for i in 0..e.nodes.len() { n += e.nodes[i].load(.Relaxed) }
+    n
+}
+
+/// Iterative deepening. Thread 0 owns the clock and the output; the others only feed the table.
+@overflow(wrap)
+pub fn think(e: Env, mut w: Worker, lim: Limits) needs { std.sys.Stdio } {
+    w.nodes = 0
+    w.best = 0
+    w.score = 0
+    w.sp = 0
+    w.nmp_min = 0
+    std.slice.fill(mut w.root_nodes, 0)
+    for i in 0..w.ss.len() { w.ss[i] = Stk { eval: 0, mv: 0, pc_to: PC_NONE, killer: 0, excluded: 0, fails: 0 } }
+    w.acc_ok[0] = false
+    let n = gen_moves(e.tb, w.ps[0], mut w.mv, 0, true, true)
+    if n == 0 { return }
+    w.best = w.mv[0].to_u64()
+    let only = n == 1
+    let stable: i64 = 0
+    let maxd = if lim.depth == 0 || lim.depth > MAX_PLY - 10 { MAX_PLY - 10 } else { lim.depth }
+    let d: u64 = 1
+    let prev: i64 = 0
+    while d <= maxd {
+        w.seldepth = 0
+        w.done_depth = d
+        let delta: i64 = 12
+        let lo = 0 - INF
+        let hi = INF
+        if d >= 4 {
+            lo = imax(prev - delta, 0 - INF)
+            hi = imin(prev + delta, INF)
+        }
+        let rd = d.to_i64()
+        let s: i64 = 0
+        loop {
+            s = search(e, mut w, lim, lo, hi, imax(rd, 1), 0, false)
+            if e.stop.load(.Relaxed) { break }
+            if s <= lo {
+                hi = (lo + hi) / 2
+                lo = imax(s - delta, 0 - INF)
+                rd = d.to_i64()
+            } else if s >= hi {
+                hi = imin(s + delta, INF)
+                if rd > d.to_i64() - 3 { rd -= 1 }
+            } else { break }
+            delta += delta / 2
+            if delta > 600 {
+                lo = 0 - INF
+                hi = INF
+            }
+        }
+        if e.stop.load(.Relaxed) {
+            // A partial iteration still improves on the last one if it settled a first move.
+            if w.pvn[0] > 0 && d > 1 { w.best = w.pv[0].to_u64() }
+            break
+        }
+        let nb = w.pv[0].to_u64()
+        if nb == w.best { stable += 1 } else { stable = 0 }
+        w.best = nb
+        w.score = s
+        e.nodes[w.id].store(w.nodes, .Relaxed)
+        if w.id == 0 {
+            let el = std.perf.now_ns() - e.start.load(.Relaxed)
+            if !lim.quiet { print_info(e, w, d, s, el) }
+            if lim.soft != 0 && !e.hold.load(.Relaxed) {
+                let frac = (w.root_nodes[nb & 4095] * 1000 / imax(w.nodes.to_i64(), 1).to_u64()).to_i64()
+                let k = (2200 - frac * 3 / 2) * (1300 - imin(stable, 8) * 60) / 1000
+                if d >= 5 { k += iclamp((prev - s) * 8, -100, 500) }
+                if d < 7 { k = 1000 }
+                if only || el * 1000 >= lim.soft * imax(k, 200).to_u64() { break }
+            }
+        }
+        prev = s
+        d += 1
+    }
+    e.nodes[w.id].store(w.nodes, .Relaxed)
+}
+
+priv fn print_info(e: Env, w: Worker, d: u64, s: i64, el: u64) needs { std.sys.Stdio } {
+    let nodes = total_nodes(e)
+    let ms = el / 1000000
+    let nps = nodes * 1000 / (if ms == 0 { 1 } else { ms })
+    let line = "info depth $d seldepth ${w.seldepth} score ${score_str(s)} nodes $nodes nps $nps hashfull ${e.tt.fill()} time $ms pv"
+    for k in 0..w.pvn[0] {
+        line.push(" ")
+        line.push(move_str(w.pv[k].to_u64()))
+    }
+    line.push("\n")
+    std.sys.Stdio.write_out(line) ?? ()
+}
