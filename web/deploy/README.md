@@ -1,12 +1,24 @@
-# Putting the site on the bot's server
+# Publishing the site
+
+The site is a folder of static files with relative paths, so any static host can serve it. Cloudflare is the default:
+it is free for static files and keeps the site out of server moves. The bot's server is the fallback.
+
+## Cloudflare
+
+`wrangler.jsonc` names the project and `page/_headers` holds the security headers. From `web/`:
+
+    bunx wrangler login     # once, in the browser
+    bun run deploy          # builds, then uploads build/site
+
+It goes live at `hemorook.<account>.workers.dev`. A custom domain needs its DNS on Cloudflare (the registrar can be
+any); add it in the dashboard under the Worker's domains. To leave, publish `build/site` elsewhere: only `_headers`
+and `wrangler.jsonc` are specific to Cloudflare, and the Caddyfile here holds the same headers.
+
+## The bot's server
 
 Ubuntu 24.04, as root. The domain's A/AAAA records must already point to the server, with ports 80 and 443 open:
 Caddy gets the certificate on its own. After `deploy/harden.sh` those ports are closed; open them with
 `ufw allow 80,443/tcp`.
-
-The site is static, so a static host also works and keeps it out of server moves. Paths are relative: it runs from a
-subfolder such as `USER.github.io/hemorook/` too. GitHub Pages cannot send the headers in the Caddyfile; Cloudflare
-Pages can, from a `_headers` file.
 
 1. Install Caddy from its [official repository](https://caddyserver.com/docs/install#debian-ubuntu-raspbian).
 2. Give it the domain, with `systemctl edit caddy`:

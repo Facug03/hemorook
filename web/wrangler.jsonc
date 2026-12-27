@@ -1,0 +1,7 @@
+// Cloudflare Workers static assets: files only, no Worker script.
+{
+  "name": "hemorook",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "assets": { "directory": "./build/site", "not_found_handling": "none" }
+}
