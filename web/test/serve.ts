@@ -7,9 +7,12 @@ const server = Bun.serve({
   port: Number(process.argv[2] ?? 8123),
   async fetch(req) {
     const path = decodeURIComponent(new URL(req.url).pathname);
-    const file = Bun.file(root + (path === "/" ? "/index.html" : path));
-    if (path.includes("..") || !(await file.exists())) return new Response("not found", { status: 404 });
-    return new Response(file, {
+    if (path.includes("..")) return new Response("not found", { status: 404 });
+    let file = Bun.file(root + (path === "/" ? "/index.html" : path));
+    if (!(await file.exists())) file = Bun.file(`${root + path}.html`);
+    const found = await file.exists();
+    return new Response(found ? file : Bun.file(`${root}/404.html`), {
+      status: found ? 200 : 404,
       headers: { "Content-Security-Policy": csp, "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store" },
     });
   },

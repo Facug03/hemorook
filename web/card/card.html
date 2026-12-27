@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Link preview, and the icon at #icon</title>
+<link rel="stylesheet" href="../build/site/style.css">
+<style>
+body { width: 1200px; height: 630px; overflow: hidden; display: grid; grid-template-columns: 1fr 420px; }
+.say { align-self: center; padding-left: 64px; }
+h1 { font-size: 172px; }
+p { margin-top: 44px; font-size: 32px; line-height: 1.6; }
+.board { width: 420px; height: 630px; grid-template: repeat(3, 210px) / repeat(2, 210px); aspect-ratio: auto; }
+.board svg { display: block; width: 210px; height: 210px; padding: 22px; background: var(--sq-dark); fill: var(--bone); }
+.board svg:nth-child(4n + 1), .board svg:nth-child(4n) { background: var(--sq-light); }
+.board .red { fill: var(--red-piece); }
+.icon { display: none; position: absolute; width: 180px; height: 180px; padding: 22px; background: var(--ground); fill: var(--red); }
+.icon:target { display: block; }
+</style>
+<svg class="defs" width="0" height="0">
+  <filter id="ink" x="-5%" y="-20%" width="110%" height="140%"><feTurbulence type="fractalNoise" baseFrequency=".09" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="3"/></filter>
+  <symbol id="r" viewBox="0 0 48 48"><path d="M9 4h8v5h4V4h6v5h4V4h8v13l-5 5v13l4 5v4H33c0 2-1 2-1 3a1.5 1.5 0 0 1-3 0c0-1 0-2-1-3H10v-4l4-5V22l-5-5z"/></symbol>
+  <symbol id="n" viewBox="0 0 48 48"><path d="M20 5l4 5c10 2 15 11 14 27v5H13v-5c1-7 9-9 10-15l-8 6-6-1-2-5 9-11z"/></symbol>
+  <symbol id="p" viewBox="0 0 48 48"><path d="M24 7a7.5 7.5 0 0 1 5 13.1h3v4h-4c.4 6 2.6 9.9 6 12.9v5H14v-5c3.4-3 5.6-6.9 6-12.9h-4v-4h3A7.5 7.5 0 0 1 24 7z"/></symbol>
+</svg>
+<div class="say">
+  <h1>Hemorook</h1>
+  <p>A chess engine written<br>from scratch in <mark>Blood</mark>.<br>Play it in your browser.</p>
+</div>
+<div class="board">
+  <svg></svg><svg class="red"><use href="#r"/></svg>
+  <svg><use href="#n"/></svg><svg></svg>
+  <svg></svg><svg><use href="#p"/></svg>
+</div>
+<svg class="icon" id="icon"><use href="#r"/></svg>

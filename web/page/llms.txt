@@ -1,0 +1,15 @@
+# Hemorook
+
+> A chess engine written from scratch in the Blood language, with its own neural network. It speaks UCI, and a WebAssembly build of it plays in the browser.
+
+An AI model wrote the engine inside a coding harness. The totals on the site come from the session log, and match figures come from recorded matches.
+
+## Pages
+
+- [Home]({{site}}/): play the engine, how it works, what built it and how strong it is
+- [Decision log]({{site}}/log): every technical decision, including the ones that failed, with the matches behind it
+
+## Source
+
+- [Repository]({{repo}}): source code and build steps
+- [Blood](https://blood-lang.org/): the language the engine is written in

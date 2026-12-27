@@ -22,8 +22,7 @@ and `wrangler.jsonc` are specific to Cloudflare, and the Caddyfile here holds th
 "Always Use HTTPS" is switched on by hand in the dashboard, under SSL/TLS, Edge Certificates.
 
 Visits are counted by Cloudflare Web Analytics with automatic setup: Cloudflare adds the script while serving the
-page, so it is not in this repository. `page/_headers` allows it. On another host, drop the line about it from the
-footers of `page/index.html` and `page/log.html`.
+page, so it is not in this repository. `page/_headers` allows it.
 
 ## The bot's server
 

@@ -5,8 +5,10 @@ Two static pages: the board, and the decision log. The engine is compiled to Web
 | Path | What it is |
 |---|---|
 | `wasm/web.blood` | The exports: position, state, search, perft. Built with a copy of `../src`. |
-| `gen/` | The page generator, in Blood. Fills `page/*.html` from `../provenance/*.jsonl`, `../log/*.md` and git. |
+| `gen/` | The page generator, in Blood. Fills the templates in `page/` from `../provenance/*.jsonl`, `../log/*.md` and git. |
+| `page/` | Templates: both pages, the 404 page, `sitemap.xml`, `robots.txt` and `llms.txt`. |
 | `client/` | Board, worker and engine wrapper in TypeScript, plus the styles. |
+| `card/` | The link preview and the PNG icon. `card/render.sh` redraws both into `client/`. |
 | `test/` | Tests, a python-chess referee and the preview server. |
 | `deploy/` | Caddy configuration and steps. |
 

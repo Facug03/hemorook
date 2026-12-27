@@ -23,5 +23,7 @@
 		-Server
 	}
 
+	# /log is log.html, as on Cloudflare.
+	try_files {path} {path}.html
 	file_server
 }

@@ -1,7 +1,8 @@
 /// Fills the page templates with the project's own records, so no figure on the site is typed by hand.
 ///
-///     site PAGE_DIR PROVENANCE_DIR REPO_URL OUT_DIR COMMITS AREAS ENTRY...
+///     site PAGE_DIR PROVENANCE_DIR REPO_URL SITE_URL HOME_DATE OUT_DIR COMMITS AREAS ENTRY...
 ///
+/// HOME_DATE is the day the sources of the home page last changed, for the sitemap.
 /// A slot is `{{name}}`. An unknown slot or a malformed record stops the build.
 namespace site
 
@@ -29,30 +30,34 @@ pub struct NoSlot { name: str }
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } {
     try {
         let a = std.os.args()
-        if a.len() < 7 {
-            std.sys.Stdio.eprintln("usage: site PAGE_DIR PROVENANCE_DIR REPO_URL OUT_DIR COMMITS AREAS ENTRY...")
+        if a.len() < 9 {
+            std.sys.Stdio.eprintln("usage: site PAGE_DIR PROVENANCE_DIR REPO_URL SITE_URL HOME_DATE OUT_DIR COMMITS AREAS ENTRY...")
             return 2
         }
         let repo = escape(a[2])
         let built = read_built(lines_of("${a[1]}/sessions.jsonl")?)?
         let rows = lines_of("${a[1]}/results.jsonl")?
         let trials = read_experiments(lines_of("${a[1]}/experiments.jsonl")?)?
-        let commits = read_commits(lines_of(a[4])?)
+        let commits = read_commits(lines_of(a[6])?)
         let entries: Vec<Entry> = []
-        for i in 6..a.len() { entries.push(read_entry(a[i], std.sys.Fs.read_text(a[i])?)?) }
+        for i in 8..a.len() { entries.push(read_entry(a[i], std.sys.Fs.read_text(a[i])?)?) }
         let slots: Map<str, str> = Map.new()
         slots.insert("built", built_html(built))
         slots.insert("tools", tally(built.tools))
         slots.insert("results", results_html(rows)?)
-        slots.insert("latest", index_html(entries, "log.html", false, 3))
-        slots.insert("areas", areas_html(read_areas(std.sys.Fs.read_text(a[5])?)?, trials)?)
+        slots.insert("latest", index_html(entries, "log", false, 3))
+        slots.insert("areas", areas_html(read_areas(std.sys.Fs.read_text(a[7])?)?, trials)?)
         slots.insert("open", index_html(entries, "", true, 99))
         slots.insert("entries", entries_html(entries, trials, commits, repo)?)
         slots.insert("commits", commits_html(commits, repo))
         slots.insert("repo", repo)
-        for name in ["index.html", "log.html"] {
+        slots.insert("site", escape(a[3]))
+        slots.insert("home_date", escape(a[4]))
+        // The log page lists every commit, so it changes with each one.
+        slots.insert("log_date", if commits.is_empty() { a[4].clone() } else { escape(commits[0].date) })
+        for name in ["index.html", "log.html", "404.html", "sitemap.xml", "robots.txt", "llms.txt"] {
             let out = fill(std.sys.Fs.read_text("${a[0]}/$name")?, slots)?
-            std.sys.Fs.write("${a[3]}/$name", std.bytes.of_str(out))?
+            std.sys.Fs.write("${a[5]}/$name", std.bytes.of_str(out))?
         }
         0
     } catch {
