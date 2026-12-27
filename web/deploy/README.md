@@ -1,7 +1,12 @@
 # Putting the site on the bot's server
 
 Ubuntu 24.04, as root. The domain's A/AAAA records must already point to the server, with ports 80 and 443 open:
-Caddy gets the certificate on its own.
+Caddy gets the certificate on its own. After `deploy/harden.sh` those ports are closed; open them with
+`ufw allow 80,443/tcp`.
+
+The site is static, so a static host also works and keeps it out of server moves. Paths are relative: it runs from a
+subfolder such as `USER.github.io/hemorook/` too. GitHub Pages cannot send the headers in the Caddyfile; Cloudflare
+Pages can, from a `_headers` file.
 
 1. Install Caddy from its [official repository](https://caddyserver.com/docs/install#debian-ubuntu-raspbian).
 2. Give it the domain, with `systemctl edit caddy`:
@@ -22,3 +27,14 @@ Caddy gets the certificate on its own.
        curl -sI https://chess.example.org/hemorook.wasm    # content-type: application/wasm
 
 Later releases only need the `rsync` line. The bot's service and `/opt/hemorook` are not touched.
+
+## Moving the site to another server
+
+Both servers can serve it at once, so there is no downtime and no rush.
+
+1. A day before, lower the TTL of the domain's A and AAAA records to 300 seconds.
+2. Set up the new server with steps 1 to 3. Caddy cannot get its certificate until DNS points to it, so test the files
+   first: `curl -sI --resolve chess.example.org:80:NEW_IP http://chess.example.org/` should answer with a redirect.
+3. Point A and AAAA to the new server. If it has no IPv6, delete the AAAA record: a stale one breaks some visitors.
+4. `systemctl restart caddy` on the new server and run the `curl` of step 4. To go back, restore the old records.
+5. After a day, raise the TTL again and stop Caddy on the old server.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs or updates the Lichess bot on Ubuntu 24.04 x86-64. Run as root from a checkout:
 #   sudo deploy/install.sh v0.1.0
-# It never upgrades the Lichess account or starts the bot on a first install: see the README.
+# Works on any provider. It never upgrades the Lichess account or starts the bot on a first install.
 set -euo pipefail
 TAG="${1:?usage: install.sh vX.Y.Z}"
 REPO=Facug03/hemorook
@@ -9,6 +9,7 @@ BOT_REV=3049dc984a70ecd98bfd0f397279279165c1da20   # lichess-bot, pinned
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 [ "$(id -u)" = 0 ] || { echo "run as root" >&2; exit 1; }
+[ "$(uname -m)" = x86_64 ] || { echo "there is only an x86-64 release for Linux" >&2; exit 1; }
 for flag in avx2 bmi2; do
   grep -qw "$flag" /proc/cpuinfo || { echo "this CPU lacks $flag" >&2; exit 1; }
 done
@@ -34,17 +35,20 @@ git -C /opt/hemorook/lichess-bot fetch -q origin
 git -C /opt/hemorook/lichess-bot checkout -q "$BOT_REV"
 [ -d /opt/hemorook/venv ] || python3 -m venv /opt/hemorook/venv
 /opt/hemorook/venv/bin/pip install -q -r /opt/hemorook/lichess-bot/requirements.txt
-/opt/hemorook/venv/bin/python "$HERE/merge_config.py" \
+
+if [ ! -f /etc/hemorook/env ]; then
+  install -m 640 -o root -g hemorook "$HERE/env.example" /etc/hemorook/env
+fi
+setting() { sed -n "s/^$1=//p" /etc/hemorook/env | tail -n 1; }
+THREADS="$(setting HEMOROOK_THREADS)" HASH="$(setting HEMOROOK_HASH)" \
+  /opt/hemorook/venv/bin/python "$HERE/merge_config.py" \
   /opt/hemorook/lichess-bot/config.yml.default "$HERE/overrides.yml" /opt/hemorook/config.yml
 chown -R hemorook:hemorook /opt/hemorook/lichess-bot
 
-if [ ! -f /etc/hemorook/env ]; then
-  (umask 027; printf 'LICHESS_BOT_TOKEN=\n' > /etc/hemorook/env)
-  chgrp hemorook /etc/hemorook/env
-fi
 install -m 644 "$HERE/hemorook.service" /etc/systemd/system/hemorook.service
 systemctl daemon-reload
 if systemctl is-active -q hemorook; then
+  echo "restarting; a game in progress is finished first"
   systemctl restart hemorook
   echo "updated to $TAG and restarted"
 else

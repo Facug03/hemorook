@@ -21,6 +21,7 @@ engine:
       source: "lichess"
       move_quality: "best"
 move_overhead: 1000
+quit_after_all_games_finish: true   # a stop or an update never abandons a game
 challenge:
   concurrency: 1
   accept_bot: true

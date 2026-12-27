@@ -1,0 +1,10 @@
+#cloud-config
+# First boot on any provider that takes cloud-init "user data", with an Ubuntu 24.04 x86-64 image.
+# Add your SSH key through the provider. There is no secret here on purpose: many providers keep
+# user data readable. Where there is no user data field, run the same three commands over SSH.
+package_update: true
+packages: [git]
+runcmd:
+  - [git, clone, -q, --branch, v0.1.0, "https://github.com/Facug03/hemorook", /opt/hemorook-src]
+  - [/opt/hemorook-src/deploy/harden.sh]
+  - [/opt/hemorook-src/deploy/install.sh, v0.1.0]

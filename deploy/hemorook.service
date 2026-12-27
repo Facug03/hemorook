@@ -8,8 +8,13 @@ User=hemorook
 WorkingDirectory=/opt/hemorook/lichess-bot
 EnvironmentFile=/etc/hemorook/env
 ExecStart=/opt/hemorook/venv/bin/python lichess-bot.py --config /opt/hemorook/config.yml
+Environment=PYTHONUNBUFFERED=1 COLUMNS=200
 Restart=always
 RestartSec=15
+# One SIGINT to lichess-bot alone means "finish the current games, then quit".
+KillSignal=SIGINT
+KillMode=mixed
+TimeoutStopSec=30min
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
