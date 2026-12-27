@@ -44,7 +44,7 @@ Every change to strength, speed or method gets an entry in `log/NNNN-slug.md` in
 is dropped: a failed idea on record is one nobody tries twice. Copy the shape of an existing entry. An open idea is
 an entry with `status: open`; close it by editing it. Never type a strength figure: record the match with
 `scripts/provenance.py experiment LOG id=... area=... idea=...` and cite its id in `evidence`. A match on a busy
-machine is recorded with `void="why"`.
+machine is recorded with `void="why"`. `scripts/sprt.sh` records on its own when ID, AREA and IDEA are set.
 
 `log/areas.md` says where each area stands. "Ceiling suspected" takes at least three different ideas in a row
 without a gain at SPRT [0, 10]; inconclusive and void tests do not count, and the site build checks it. It is a

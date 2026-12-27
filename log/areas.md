@@ -4,7 +4,7 @@
 
 ## search: improving
 
-Six techniques earn their place. Continuation and correction history look useful but did not finish their test, and three others show no clear gain. None has been tuned.
+Six techniques earn their place. Continuation and correction history look useful but did not finish their test, and five others show no clear gain. None has been tuned.
 
 What would change this: a new network, a faster engine, or longer time controls.
 

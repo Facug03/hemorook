@@ -65,9 +65,11 @@ when the evidence is clear, or after 800 games.
 | Exchange pruning | +44 ± 19 | 622 | Kept |
 | Correction history | +32 ± 16 | 800 | Not settled |
 | Continuation history | +28 ± 16 | 800 | Not settled |
+| Capture history | +5 ± 15 | 800 | No clear gain |
 | Internal iterative reductions | +3 ± 15 | 800 | No clear gain |
 | Futility pruning | +2 ± 16 | 800 | No clear gain |
 | History pruning | +2 ± 15 | 800 | No clear gain |
+| Probcut | +1 ± 16 | 800 | No clear gain |
 
 These are gains against itself, not a rating, and they do not add up: the techniques overlap. Every match is recorded
 in [`provenance/experiments.jsonl`](provenance/experiments.jsonl). The [decision log](https://hemorook.com/log) tells
