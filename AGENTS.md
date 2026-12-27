@@ -38,8 +38,21 @@ Trailers say who; `scripts/provenance.py` says how much and how well:
 
 It is one engine per builder, not a controlled experiment: prompts, human help, language and budget differ too.
 
+## Decision log
+
+Every change to strength, speed or method gets an entry in `log/NNNN-slug.md` in the same commit, also when the idea
+is dropped: a failed idea on record is one nobody tries twice. Copy the shape of an existing entry. An open idea is
+an entry with `status: open`; close it by editing it. Never type a strength figure: record the match with
+`scripts/provenance.py experiment LOG id=... area=... idea=...` and cite its id in `evidence`. A match on a busy
+machine is recorded with `void="why"`.
+
+`log/areas.md` says where each area stands. "Ceiling suspected" takes at least three different ideas in a row
+without a gain at SPRT [0, 10]; inconclusive and void tests do not count, and the site build checks it. It is a
+suspicion: look again after a new network, a speedup or a change of time control. Read the open entries and this
+file before choosing what to work on.
+
 ## Website
 
-`web/` is the landing page: the engine as WebAssembly, a page generated in Blood from `provenance/`, and a small
+`web/` is the landing page: the engine as WebAssembly, pages generated in Blood from `provenance/` and `log/`, and a small
 TypeScript client (bun, Biome). After changing `src/` or the network run `web/build.sh`; after changing only
-`provenance/`, `web/build.sh --page`. See `web/README.md`.
+`provenance/` or `log/`, `web/build.sh --page`. See `web/README.md`.

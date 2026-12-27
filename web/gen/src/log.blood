@@ -1,0 +1,347 @@
+/// The decision log: entries from `log/*.md`, figures from `provenance/experiments.jsonl`, small
+/// changes from git. Anything that does not add up stops the build.
+namespace site
+
+pub struct BadLog { why: str }
+
+priv const AREAS: [str; 6] = ["search", "evaluation", "speed", "testing", "tooling", "site"]
+priv const SECTIONS: [str; 4] = ["Why", "What we tried", "Result", "What next"]
+/// Different ideas that must fail in a row before a ceiling may be suspected.
+priv const STREAK: u64 = 3
+
+pub struct Experiment {
+    id: str
+    area: str
+    idea: str
+    verdict: str
+    /// Tested for a gain with the project's usual bounds, so it counts towards a streak.
+    usual: bool
+    html: str
+}
+
+pub struct Entry {
+    slug: str
+    title: str
+    date: str
+    area: str
+    status: str
+    commits: Vec<str>
+    evidence: Vec<str>
+    supersedes: str
+    body: Vec<(str, str)>
+}
+
+pub struct Commit {
+    hash: str
+    date: str
+    title: str
+    model: str
+}
+
+pub struct Area {
+    name: str
+    state: str
+    text: Vec<str>
+}
+
+priv fn bad(move why: str) -> BadLog { BadLog { why } }
+
+priv fn known(list: [str], x: str) -> bool {
+    for a in list { if a == x { return true } }
+    false
+}
+
+priv fn comma(s: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for x in s.split(",") { if !x.trim().is_empty() { out.push(x.trim().clone()) } }
+    out
+}
+
+/// Escaped text with `code` spans.
+pub fn inline(s: str) -> str {
+    let parts: Vec<str> = escape(s).split("`")
+    let out = ""
+    for i in 0..parts.len() {
+        if i % 2 == 0 { out.push(parts[i]) } else { out.push("<code>${parts[i]}</code>") }
+    }
+    if parts.len() % 2 == 0 { out.push("</code>") }
+    out
+}
+
+pub fn read_entry(path: str, text: str) -> Entry fails { BadLog } {
+    let names: Vec<str> = path.split("/")
+    let slug = names[names.len() - 1].replace(".md", "")
+    let e = Entry { slug: slug.clone(), title: "", date: "", area: "", status: "", commits: [], evidence: [], supersedes: "", body: [] }
+    let fences: u64 = 0
+    let para = ""
+    for line in text.split("\n") {
+        let l = line.trim()
+        if fences < 2 {
+            if l == "---" {
+                fences += 1
+                continue
+            }
+            let at = l.find(": ") ?? 0
+            if fences == 0 || at == 0 { fail bad(move "$slug: bad header line: $l") }
+            let v = l[at + 2..l.len()].trim().clone()
+            let k = l[0..at].clone()
+            if k == "title" { e.title = v }
+            else if k == "date" { e.date = v }
+            else if k == "area" { e.area = v }
+            else if k == "status" { e.status = v }
+            else if k == "commits" { e.commits = comma(v) }
+            else if k == "evidence" { e.evidence = comma(v) }
+            else if k == "supersedes" { e.supersedes = v }
+            else { fail bad(move "$slug: unknown header: $k") }
+        } else if l.starts_with("## ") {
+            let want = if e.body.len() < SECTIONS.len() { SECTIONS[e.body.len()] } else { "nothing more" }
+            if l[3..l.len()] != want { fail bad(move "$slug: expected section $want, found $l") }
+            e.body.push((want.clone(), ""))
+        } else if l.is_empty() {
+            if !para.is_empty() {
+                let n = e.body.len()
+                if n == 0 { fail bad(move "$slug: text before the first section") }
+                e.body[n - 1].1.push("<p>${inline(para)}</p>")
+                para = ""
+            }
+        } else {
+            if !para.is_empty() { para.push(" ") }
+            para.push(l)
+        }
+    }
+    if !para.is_empty() && e.body.len() > 0 {
+        let n = e.body.len()
+        e.body[n - 1].1.push("<p>${inline(para)}</p>")
+    }
+    if e.title.is_empty() || e.date.len() != 10 { fail bad(move "$slug: needs a title and a date") }
+    if !known(AREAS, e.area) { fail bad(move "$slug: unknown area: ${e.area}") }
+    if !known(["kept", "rejected", "open", "superseded"], e.status) { fail bad(move "$slug: unknown status: ${e.status}") }
+    if e.body.len() != SECTIONS.len() { fail bad(move "$slug: a section is missing") }
+    e
+}
+
+pub fn read_areas(text: str) -> Vec<Area> fails { BadLog } {
+    let out: Vec<Area> = []
+    for line in text.split("\n") {
+        let l = line.trim()
+        if l.starts_with("## ") {
+            let at = l.find(": ") ?? 0
+            if at == 0 { fail bad(move "areas: expected `## area: state`, found $l") }
+            let name = l[3..at].clone()
+            let state = l[at + 2..l.len()].clone()
+            if !known(AREAS, name) { fail bad(move "areas: unknown area: $name") }
+            if !known(["improving", "slowing", "ceiling suspected"], state) { fail bad(move "areas: unknown state: $state") }
+            out.push(Area { name, state, text: [] })
+        } else if !l.is_empty() && out.len() > 0 {
+            let n = out.len()
+            out[n - 1].text.push(l.clone())
+        }
+    }
+    out
+}
+
+/// Lines of `hash TAB date TAB title TAB trailer`, newest first.
+pub fn read_commits(lines: Vec<str>) -> Vec<Commit> {
+    let out: Vec<Commit> = []
+    for l in lines {
+        let f: Vec<str> = l.split("\t")
+        if f.len() < 4 { continue }
+        let a = f[3].find("[") ?? 0
+        let b = f[3].find("]") ?? 0
+        let model = if b > a { f[3][a + 1..b].clone() } else { "" }
+        out.push(Commit { hash: f[0].clone(), date: f[1].clone(), title: f[2].clone(), model })
+    }
+    out
+}
+
+pub fn read_experiments(rows: Vec<str>) -> Vec<Experiment> fails { std.json.Bad } {
+    let out: Vec<Experiment> = []
+    for r in rows {
+        let c = std.json.Cursor.new(r)
+        let idea = c.field("idea")?.as_str()?
+        let verdict = c.field("verdict")?.as_str()?
+        let score = "${c.field("w")?.as_u64()?} won, ${c.field("d")?.as_u64()?} drawn, ${c.field("l")?.as_u64()?} lost"
+        let usual = false
+        let s = "<p class=\"proof\"><strong>${escape(idea)}</strong> "
+        if verdict == "void" {
+            s.push("<span>$score. Does not count: ${escape(c.field("void")?.as_str()?)}.</span></p>")
+        } else {
+            let elo = std.f64.round(c.field("elo")?.as_f64()?).to_i64()
+            let margin = std.f64.round(c.field("margin")?.as_f64()?).to_i64()
+            s.push("<b>${signed(elo)} ± $margin Elo</b> <span>$score. ${escape(c.field("tc")?.as_str()?)} seconds")
+            if c.opt_field("bounds")? is .Some(bounds) {
+                let lo = bounds.index(0)?.as_f64()?
+                let hi = bounds.index(1)?.as_f64()?
+                usual = lo == 0.0 && hi == 10.0
+                s.push(", SPRT ${signed(lo.to_i64())} to ${signed(hi.to_i64())}: ${escape(verdict)}")
+            }
+            if c.opt_u64("time_losses")? is .Some(lost) { s.push(". Lost on time: $lost") }
+            s.push(".</span></p>")
+        }
+        out.push(Experiment { id: c.field("id")?.as_str()?, area: c.field("area")?.as_str()?, idea, verdict, usual, html: s })
+    }
+    out
+}
+
+/// Different ideas of an area that failed since its last gain. Void and inconclusive tests are skipped.
+pub fn streak(area: str, all: Vec<Experiment>) -> u64 {
+    let failed: Vec<str> = []
+    for x in all {
+        if x.area != area || !x.usual { continue }
+        if x.verdict == "gain" { failed = [] }
+        else if x.verdict == "no gain" {
+            let seen = false
+            for f in failed { if f == x.idea { seen = true } }
+            if !seen { failed.push(x.idea.clone()) }
+        }
+    }
+    failed.len()
+}
+
+pub fn areas_html(areas: Vec<Area>, all: Vec<Experiment>) -> str fails { BadLog } {
+    let s = "<dl class=\"parts\">\n"
+    for a in areas {
+        let n = streak(a.name, all)
+        if a.state == "ceiling suspected" && n < STREAK {
+            fail bad(move "areas: ${a.name} says ceiling suspected, but only $n ideas in a row have failed; it takes $STREAK")
+        }
+        let tested: u64 = 0
+        for x in all { if x.area == a.name && x.usual { tested += 1 } }
+        s.push("<div><dt>${capital(a.name)}: ${escape(a.state)}</dt><dd>")
+        for p in a.text { s.push("<p>${inline(p)}</p>") }
+        s.push("<p class=\"dim\">Tests finished: $tested. Failed in a row: $n.</p></dd></div>\n")
+    }
+    s.push("</dl>")
+    s
+}
+
+priv fn capital(s: str) -> str { "${s[0..1].upper()}${escape(s[1..s.len()].clone())}" }
+
+priv fn number(slug: str) -> str { slug[0..slug.find("-") ?? 0].clone() }
+
+priv fn tag(e: Entry) -> str {
+    "<p class=\"tag\"><b class=\"${e.status}\">${capital(e.status)}</b> ${capital(e.area)} <time datetime=\"${escape(e.date)}\">${escape(e.date)}</time></p>"
+}
+
+/// Every decision in full, newest first.
+pub fn entries_html(entries: Vec<Entry>, all: Vec<Experiment>, commits: Vec<Commit>, repo: str) -> str fails { BadLog } {
+    let s = ""
+    for i in 0..entries.len() {
+        let e = entries[entries.len() - 1 - i]
+        s.push("<article id=\"${escape(e.slug)}\">\n<h3><a href=\"#${escape(e.slug)}\">${inline(e.title)}</a></h3>\n${tag(e)}\n")
+        for id in e.evidence {
+            let found = false
+            for x in all {
+                if x.id == id {
+                    s.push(x.html)
+                    found = true
+                }
+            }
+            if !found { fail bad(move "${e.slug}: no experiment called $id") }
+        }
+        s.push("<dl class=\"why\">")
+        for b in e.body { s.push("<div><dt>${b.0}</dt><dd>${b.1}</dd></div>\n") }
+        s.push("</dl>\n")
+        let links: Vec<str> = []
+        for h in e.commits {
+            let found = false
+            for c in commits { if c.hash == h { found = true } }
+            if !found { fail bad(move "${e.slug}: no commit $h") }
+            links.push("<a href=\"$repo/commit/$h\">$h</a>")
+        }
+        if links.len() > 0 { s.push("<p class=\"dim\">Commits: ${std.text.join(links, ", ")}</p>\n") }
+        if !e.supersedes.is_empty() {
+            let old = ""
+            for o in entries { if number(o.slug) == e.supersedes { old = "<a href=\"#${escape(o.slug)}\">${inline(o.title)}</a>" } }
+            if old.is_empty() { fail bad(move "${e.slug}: no entry ${e.supersedes}") }
+            s.push("<p class=\"dim\">Replaces: $old</p>\n")
+        }
+        s.push("</article>\n")
+    }
+    s
+}
+
+/// Links to entries: the newest `most`, or with `open` only the ones still to be done.
+pub fn index_html(entries: Vec<Entry>, base: str, open: bool, most: u64) -> str {
+    let s = "<ul class=\"index\">\n"
+    let n: u64 = 0
+    for i in 0..entries.len() {
+        let e = entries[entries.len() - 1 - i]
+        if n == most || (e.status == "open") != open { continue }
+        n += 1
+        s.push("<li><a href=\"$base#${escape(e.slug)}\">${inline(e.title)}</a>${tag(e)}</li>\n")
+    }
+    s.push("</ul>")
+    if n == 0 { "<p class=\"empty\">Nothing here right now.</p>" } else { s }
+}
+
+/// Every commit, folded by day.
+pub fn commits_html(commits: Vec<Commit>, repo: str) -> str {
+    let s = ""
+    let day = ""
+    for c in commits {
+        if c.date != day {
+            if !day.is_empty() { s.push("</ul></details>\n") }
+            day = c.date.clone()
+            let n: u64 = 0
+            for d in commits { if d.date == day { n += 1 } }
+            s.push("<details><summary>${escape(day)}, $n change${if n == 1 { "" } else { "s" }}</summary><ul class=\"index\">\n")
+        }
+        let by = if c.model.is_empty() { "by hand" } else { escape(c.model) }
+        s.push("<li><a href=\"$repo/commit/${escape(c.hash)}\">${escape(c.title)}</a> <small>$by</small></li>\n")
+    }
+    if !day.is_empty() { s.push("</ul></details>\n") }
+    s
+}
+
+priv fn draft(head: str) -> str {
+    "---\ntitle: T <b>\ndate: 2030-01-02\n$head\n---\n\n## Why\n\na `b` <c>\nd\n\n## What we tried\n\ne\n\n## Result\n\nf\n\n## What next\n\ng\n"
+}
+
+priv fn refused(head: str) -> bool {
+    try {
+        let _ = read_entry("log/0001-x.md", draft(head))?
+        false
+    } catch { BadLog { .. } => true }
+}
+
+test "an entry is read, escaped, and refused when malformed" {
+    let e = read_entry("log/0001-x.md", draft("area: search\nstatus: kept\ncommits: abc, def"))?
+    assert e.slug == "0001-x" && e.commits.len() == 2
+    assert e.body[0].1 == "<p>a <code>b</code> &lt;c&gt; d</p>"
+    let html = entries_html([e], [], read_commits(["abc\t2030\tt\t", "def\t2030\tt\t"]), "R")?
+    assert html.contains("T &lt;b&gt;") && !html.contains("T <b>")
+    assert refused("area: search\nstatus: maybe")
+    assert refused("area: cooking\nstatus: kept")
+    assert refused("area: search\nstatus: kept\ncolour: red")
+}
+
+test "evidence and commits must exist" {
+    for head in ["area: search\nstatus: kept\nevidence: nope", "area: search\nstatus: kept\ncommits: 123"] {
+        let e = read_entry("0001-x.md", draft(head))?
+        let stopped = try { entries_html([e], [], [], "R")?.is_empty() } catch { BadLog { .. } => true }
+        assert stopped
+    }
+}
+
+priv fn trial(idea: str, verdict: str) -> Experiment {
+    Experiment { id: idea.clone(), area: "search", idea: idea.clone(), verdict: verdict.clone(), usual: true, html: "" }
+}
+
+test "a ceiling needs three different failures since the last gain" {
+    let text = "## search: ceiling suspected\n\nwhy\n"
+    let few: Vec<Experiment> = [trial("a", "no gain"), trial("b", "gain"), trial("c", "no gain"), trial("c", "no gain"), trial("d", "inconclusive"), trial("e", "no gain")]
+    assert streak("search", few) == 2
+    let stopped = try { areas_html(read_areas(text)?, few)?.is_empty() } catch { BadLog { .. } => true }
+    assert stopped
+    few.push(trial("f", "no gain"))
+    assert areas_html(read_areas(text)?, few)?.contains("Failed in a row: 3")
+}
+
+test "an experiment shows its figures, and a void one no rating" {
+    let row = "{\"id\":\"x\",\"area\":\"search\",\"idea\":\"I\",\"tc\":\"3+0.03\",\"w\":3,\"l\":1,\"d\":2,\"elo\":54.9,\"margin\":20.7,\"bounds\":[0.0,10.0],\"time_losses\":0,\"verdict\":\"gain\",\"void\":null}"
+    let good = read_experiments([row.clone()])?
+    assert good[0].usual && good[0].html.contains("+55 ± 21 Elo") && good[0].html.contains("SPRT 0 to +10: gain")
+    let void = read_experiments([row.replace("\"gain\",\"void\":null", "\"void\",\"void\":\"bad\"")])?
+    assert !void[0].usual && !void[0].html.contains("Elo") && void[0].html.contains("Does not count: bad.")
+}

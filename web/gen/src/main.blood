@@ -1,6 +1,6 @@
-/// Fills the page template with the project's own records, so no figure on the site is typed by hand.
+/// Fills the page templates with the project's own records, so no figure on the site is typed by hand.
 ///
-///     site TEMPLATE PROVENANCE_DIR REPO_URL OUT
+///     site PAGE_DIR PROVENANCE_DIR REPO_URL OUT_DIR COMMITS AREAS ENTRY...
 ///
 /// A slot is `{{name}}`. An unknown slot or a malformed record stops the build.
 namespace site
@@ -29,25 +29,37 @@ pub struct NoSlot { name: str }
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } {
     try {
         let a = std.os.args()
-        if a.len() != 4 {
-            std.sys.Stdio.eprintln("usage: site TEMPLATE PROVENANCE_DIR REPO_URL OUT")
+        if a.len() < 7 {
+            std.sys.Stdio.eprintln("usage: site PAGE_DIR PROVENANCE_DIR REPO_URL OUT_DIR COMMITS AREAS ENTRY...")
             return 2
         }
-        let page = std.sys.Fs.read_text(a[0])?
+        let repo = escape(a[2])
         let built = read_built(lines_of("${a[1]}/sessions.jsonl")?)?
         let rows = lines_of("${a[1]}/results.jsonl")?
+        let trials = read_experiments(lines_of("${a[1]}/experiments.jsonl")?)?
+        let commits = read_commits(lines_of(a[4])?)
+        let entries: Vec<Entry> = []
+        for i in 6..a.len() { entries.push(read_entry(a[i], std.sys.Fs.read_text(a[i])?)?) }
         let slots: Map<str, str> = Map.new()
-        slots.insert("repo", escape(a[2]))
         slots.insert("built", built_html(built))
         slots.insert("tools", tally(built.tools))
         slots.insert("results", results_html(rows)?)
-        let out = fill(page, slots)?
-        std.sys.Fs.write(a[3], std.bytes.of_str(out))?
+        slots.insert("latest", index_html(entries, "log.html", false, 3))
+        slots.insert("areas", areas_html(read_areas(std.sys.Fs.read_text(a[5])?)?, trials)?)
+        slots.insert("open", index_html(entries, "", true, 99))
+        slots.insert("entries", entries_html(entries, trials, commits, repo)?)
+        slots.insert("commits", commits_html(commits, repo))
+        slots.insert("repo", repo)
+        for name in ["index.html", "log.html"] {
+            let out = fill(std.sys.Fs.read_text("${a[0]}/$name")?, slots)?
+            std.sys.Fs.write("${a[3]}/$name", std.bytes.of_str(out))?
+        }
         0
     } catch {
         std.sys.IoError { .. } => complain("cannot read or write a file"),
         std.Malformed { .. } => complain("a file is not UTF-8"),
         std.json.Bad { at, expected, .. } => complain("bad record: expected $expected at byte $at"),
+        BadLog { why } => complain(why),
         NoSlot { name } => complain("the template asks for an unknown slot: $name"),
     }
 }

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hemorook: the decision log</title>
+<meta name="description" content="What was tried in the Hemorook chess engine, what worked, what failed, and what comes next.">
+<meta name="theme-color" content="#0a0a0a">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/sometype-mono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/big-shoulders.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
+  <filter id="ink" x="-5%" y="-20%" width="110%" height="140%"><feTurbulence type="fractalNoise" baseFrequency=".09" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="3"/></filter>
+</svg>
+
+<header class="wide top">
+  <p class="brand"><a href="./"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M9 4h8v5h4V4h6v5h4V4h8v13l-5 5v13l4 5v4H33c0 2-1 2-1 3a1.5 1.5 0 0 1-3 0c0-1 0-2-1-3H10v-4l4-5V22l-5-5z"/></svg>Hemorook</a></p>
+  <div class="lead"><h1 class="plain">The log</h1><p>What was tried, what worked, what failed, and what comes next. Match figures come from the recorded matches.</p></div>
+</header>
+
+<main>
+<section class="wide split">
+  <div class="rail"><h2>Where it stands</h2><p>A ceiling is only suspected after three different ideas in a row fail their test. A new network or a faster engine can reopen it.</p></div>
+  {{areas}}
+</section>
+
+<section class="wide split">
+  <div class="rail"><h2>Still to do</h2></div>
+  <div>{{open}}</div>
+</section>
+
+<section class="wide split">
+  <div class="rail"><h2>Decisions</h2><p>Newest first.</p></div>
+  <div class="log">
+{{entries}}  </div>
+</section>
+
+<section class="wide split">
+  <div class="rail"><h2>Every change</h2><p>The commit history, with the model that made each change.</p></div>
+  <div>{{commits}}</div>
+</section>
+</main>
+
+<footer class="wide">
+  <p>Hemorook is an independent project. It is not affiliated with or endorsed by the makers of <a href="https://blood-lang.org/">Blood</a>, whose site inspired the look of this one.</p>
+  <p>Pieces drawn for this project, MIT licence. Type: <a href="fonts/OFL-sometype-mono.txt">Sometype Mono</a> and <a href="fonts/OFL-big-shoulders.txt">Big Shoulders</a>, SIL Open Font License.</p>
+</footer>
+</body>
+</html>

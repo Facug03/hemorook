@@ -3,10 +3,13 @@
 
   provenance.py session TRANSCRIPT.jsonl   record a Claude Code session (totals only, no content)
   provenance.py gauntlet NAME ENGINE       play the fixed reference gauntlet and record the score
+  provenance.py experiment LOG id=X area=search idea="..." [commit=HASH] [void="why it does not count"]
+                                           record one match between two builds from the runner's output
   provenance.py report                     print both, plus lines per model from the commit trailers
 
 A session is one row in provenance/sessions.jsonl, replaced when recorded again. A gauntlet is one
-row in provenance/results.jsonl. The gauntlet takes any UCI engine, so engines built by other
+row in provenance/results.jsonl. An experiment is one row in provenance/experiments.jsonl, cited by
+the decisions in log/. The gauntlet takes any UCI engine, so engines built by other
 models, other harnesses or by hand are measured with the same ruler.
 """
 import collections
@@ -23,6 +26,8 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SESSIONS, RESULTS = ROOT / "provenance/sessions.jsonl", ROOT / "provenance/results.jsonl"
+EXPERIMENTS = ROOT / "provenance/experiments.jsonl"
+AREAS = ("search", "evaluation", "speed", "testing", "tooling", "site")
 TRAILER = re.compile(r"^Assisted-by: (.+?)(?:/(\S+))? \[(.+?)\]", re.M)
 # Reference opponents: never change these rows, add new ones, or old results stop comparing.
 REFS = [("sf-2200", 2200), ("sf-2600", 2600), ("sf-3000", 3000)]
@@ -78,6 +83,42 @@ def session(path):
     keep = [r for r in rows(SESSIONS) if r["id"] != row["id"]] + [row]
     SESSIONS.write_text("".join(json.dumps(r) + "\n" for r in keep))
     print(json.dumps(row, indent=1))
+
+
+def experiment(log, args):
+    given = dict(a.split("=", 1) for a in args)
+    if not {"id", "area", "idea"} <= given.keys() <= {"id", "area", "idea", "commit", "void"} or given["area"] not in AREAS:
+        raise SystemExit(f"needs id, idea and area (one of {', '.join(AREAS)}); may take commit and void")
+    text = pathlib.Path(log).read_text()
+
+    def last(pattern):
+        found = re.findall(pattern, text)
+        return found[-1] if found else None
+
+    head = last(r"Results of (\S+) vs (\S+) \((\S+), (\d+)t, (\d+)MB, (\S+)\)")
+    if head:  # fastchess
+        w, l, d = map(int, last(r"Wins: (\d+), Losses: (\d+), Draws: (\d+)"))
+        gain, margin = map(float, last(r"(?m)^Elo: (\S+) \+/- ([\d.]+)"))
+    else:  # cutechess-cli, only for matches played before the switch
+        *names, w, l, d = last(r"Score of (\S+) vs (\S+): (\d+) - (\d+) - (\d+)")
+        w, l, d = int(w), int(l), int(d)
+        gain, margin = map(float, last(r"Elo difference: (\S+) \+/- ([\d.]+)"))
+        head = (*names, None, None, None, None)
+    sprt, done = last(r"LLR: (\S+) .*\[(\S+), (\S+)\]"), last(r"SPRT .* completed - (H[01]) was accepted")
+    row = {
+        "id": given["id"], "date": datetime.date.fromtimestamp(os.path.getmtime(log)).isoformat(),
+        "area": given["area"], "idea": given["idea"], "commit": given.get("commit"),
+        "a": head[0], "b": head[1], "tc": head[2], "w": w, "l": l, "d": d, "elo": gain, "margin": margin,
+        "llr": float(sprt[0]) if sprt else None, "bounds": [float(sprt[1]), float(sprt[2])] if sprt else None,
+        "time_losses": len(re.findall(r"Finished game .*on time", text)) if sprt else None,
+        "verdict": "void" if "void" in given else {"H1": "gain", "H0": "no gain"}.get(done, "inconclusive"),
+        "void": given.get("void"),
+    }
+    old = rows(EXPERIMENTS)
+    at = next((i for i, r in enumerate(old) if r["id"] == row["id"]), len(old))
+    old[at:at + 1] = [row]
+    EXPERIMENTS.write_text("".join(json.dumps(r) + "\n" for r in old))
+    print(json.dumps(row))
 
 
 def elo(s):
@@ -140,6 +181,7 @@ def report():
 
 cmd = sys.argv[1:]
 if cmd[:1] == ["session"] and len(cmd) == 2: session(cmd[1])
+elif cmd[:1] == ["experiment"] and len(cmd) >= 5: experiment(cmd[1], cmd[2:])
 elif cmd[:1] == ["gauntlet"] and len(cmd) == 3: gauntlet(cmd[1], cmd[2])
 elif cmd == ["report"]: report()
 else: raise SystemExit(__doc__)

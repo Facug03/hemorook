@@ -16,6 +16,7 @@ cp node_modules/@fontsource/big-shoulders-display/files/big-shoulders-display-la
 cp node_modules/@fontsource-variable/sometype-mono/LICENSE build/site/fonts/OFL-sometype-mono.txt
 cp node_modules/@fontsource/big-shoulders-display/LICENSE build/site/fonts/OFL-big-shoulders.txt
 (cd gen && blood build --opt 1 -o ../build/site-gen)
-build/site-gen page/index.html ../provenance "${REPO_URL:-https://github.com/Facug03/hemorook}" build/site/index.html
+git log --date=short --format='%h%x09%ad%x09%s%x09%(trailers:key=Assisted-by,valueonly,separator=%x2C)' > build/commits.tsv
+build/site-gen page ../provenance "${REPO_URL:-https://github.com/Facug03/hemorook}" build/site build/commits.tsv ../log/areas.md ../log/0*.md
 find build/site -type f -exec chmod 644 {} +
 du -sh build/site

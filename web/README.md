@@ -1,11 +1,11 @@
 # The Hemorook site
 
-One static page. The engine is compiled to WebAssembly and runs in a Web Worker, so the server only sends files.
+Two static pages: the board, and the decision log. The engine is compiled to WebAssembly and runs in a Web Worker, so the server only sends files.
 
 | Path | What it is |
 |---|---|
 | `wasm/web.blood` | The exports: position, state, search, perft. Built with a copy of `../src`. |
-| `gen/` | The page generator, in Blood. Fills `page/index.html` from `../provenance/*.jsonl`. |
+| `gen/` | The page generator, in Blood. Fills `page/*.html` from `../provenance/*.jsonl`, `../log/*.md` and git. |
 | `client/` | Board, worker and engine wrapper in TypeScript, plus the styles. |
 | `test/` | Tests, a python-chess referee and the preview server. |
 | `deploy/` | Caddy configuration and steps. |
