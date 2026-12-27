@@ -20,6 +20,7 @@ const promo = $("promo", HTMLDivElement);
 const levelBox = $("level", HTMLSelectElement);
 const statusLine = $("status", HTMLParagraphElement);
 const undo = $("undo", HTMLButtonElement);
+const fresh = $("new", HTMLButtonElement);
 const NAMES: Record<Kind, string> = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
 const SIDE: Record<Side, string> = { w: "White", b: "Red" };
 const DRAWN: Partial<Record<View["status"], string>> = {
@@ -235,6 +236,7 @@ function render() {
   });
   statusLine.textContent = say();
   undo.disabled = !canTakeBack();
+  fresh.classList.toggle("next", broken || (state.status !== "play" && state.status !== "loading"));
   showMoves();
 }
 
@@ -273,12 +275,14 @@ function showThought(t: Thought | null) {
   const line = $("line", HTMLParagraphElement);
   const bar = $("bar", HTMLElement);
   if (!t) {
+    $("mind", HTMLDivElement).hidden = !moves.length;
     score.textContent = "No evaluation yet.";
     work.textContent = "";
     line.textContent = "";
     bar.style.transform = "";
     return;
   }
+  $("mind", HTMLDivElement).hidden = false;
   const v = human === "w" ? -t.value : t.value;
   const ahead = v > 0 ? "White" : "Red";
   if (t.mate) score.textContent = `${ahead} mates in ${Math.abs(v)}`;
@@ -288,7 +292,7 @@ function showThought(t: Thought | null) {
   const share = t.mate ? Number(v > 0) : 1 / (1 + Math.exp(-v / 250));
   bar.style.transform = `scaleX(${share})`;
   const expected = t.line.length ? t.line : [state.legal[t.best] ?? t.best];
-  line.textContent = `Expects ${expected.slice(0, 10).join(" ")}`;
+  line.textContent = `Expected play: ${expected.slice(0, 10).join(" ")}`;
 }
 
 // Input
@@ -402,7 +406,7 @@ document.addEventListener("pointercancel", () => {
   render();
 });
 
-$("new", HTMLButtonElement).onclick = newGame;
+fresh.onclick = newGame;
 undo.onclick = takeBack;
 $("flip", HTMLButtonElement).onclick = () => {
   flipped = !flipped;

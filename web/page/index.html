@@ -39,8 +39,11 @@
 
 <header class="wide top">
   <h1><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M9 4h8v5h4V4h6v5h4V4h8v13l-5 5v13l4 5v4H33c0 2-1 2-1 3a1.5 1.5 0 0 1-3 0c0-1 0-2-1-3H10v-4l4-5V22l-5-5z"/></svg>Hemorook</h1>
-  <p class="lead">A chess engine written from scratch in <mark>Blood</mark>, with its own neural network.
-  The board below is the <mark>real engine</mark>, compiled to WebAssembly. It thinks <mark>on your device</mark>.</p>
+  <div class="lead">
+    <p>A chess engine written from scratch in the <mark>Blood</mark> programming language, with its own neural network.
+    On this board you <mark>play the real engine</mark>, running on your device as WebAssembly.</p>
+    <p class="links"><a href="log">Decision log</a> <a href="{{repo}}">Source code</a></p>
+  </div>
 </header>
 
 <main>
@@ -70,9 +73,9 @@
       <button id="undo" type="button" disabled>Take back</button>
       <button id="flip" type="button">Flip board</button>
     </div>
-    <div class="mind">
+    <div id="mind" class="mind" hidden>
       <h2>What it thinks</h2>
-      <p id="score" class="score">No evaluation yet.</p>
+      <p id="score"></p>
       <div class="bar" aria-hidden="true"><i id="bar"></i></div>
       <p id="work" class="dim"></p>
       <p id="line" class="line"></p>
@@ -95,7 +98,7 @@
 <section class="wide split">
   <div class="rail"><h2>What built it</h2><p>An AI model wrote the engine inside a coding harness. These totals come from the session log, not from memory.</p></div>
   <div class="built">
-    {{built}}
+    <div>{{built}}</div>
     <table class="tally"><caption>Tool calls by tool</caption><tbody>
 {{tools}}</tbody></table>
   </div>

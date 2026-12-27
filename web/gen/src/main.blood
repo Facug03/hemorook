@@ -25,6 +25,9 @@ priv struct Built {
     hours: f64
 }
 
+/// Tools with a row of their own.
+priv const TOOLS: u64 = 8
+
 pub struct NoSlot { name: str }
 
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } {
@@ -47,7 +50,8 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } {
         slots.insert("results", results_html(rows)?)
         slots.insert("latest", index_html(entries, "log", false, 3))
         slots.insert("areas", areas_html(read_areas(std.sys.Fs.read_text(a[7])?)?, trials)?)
-        slots.insert("open", index_html(entries, "", true, 99))
+        slots.insert("open", index_html(entries, "", true, entries.len()))
+        slots.insert("closed", index_html(entries, "", false, entries.len()))
         slots.insert("entries", entries_html(entries, trials, commits, repo)?)
         slots.insert("commits", commits_html(commits, repo))
         slots.insert("repo", repo)
@@ -155,26 +159,43 @@ priv fn built_html(b: Built) -> str {
     for k in b.models.keys_view() { models.push("${escape(k)} <small>${group(b.models.lookup(k) ?? 0)} requests</small>") }
     let when = if b.first == b.last { b.first.clone() } else { "${b.first} to ${b.last}" }
     let s = "<dl class=\"facts\">\n"
-    s.push(row("Model", std.text.join(models, "<br>"), ""))
+    s.push(row("Model", std.text.join(models, ""), ""))
     s.push(row("Harness", names(b.harness), ""))
     s.push(row("Reasoning effort", names(b.effort), ""))
+    s.push("</dl>\n<dl class=\"facts\">\n")
     s.push(row("Recorded", when, "${b.sessions} session${if b.sessions == 1 { "" } else { "s" }}"))
     s.push(row("Active time", "${fixed2(b.hours)} hours", "gaps count for ten minutes at most"))
     s.push(row("Messages from the human", group(b.prompts), ""))
+    s.push(row("Tool calls", group(b.calls), "${group(b.failed)} failed"))
+    s.push("</dl>\n<dl class=\"facts\">\n")
     s.push(row("Tokens written", group(b.output), ""))
     s.push(row("Tokens read", group(b.fresh + b.cache_write), "new to the model"))
     s.push(row("Tokens reread from cache", group(b.cache_read), ""))
-    s.push(row("Tool calls", group(b.calls), "${group(b.failed)} failed"))
     s.push("</dl>")
     s
 }
 
-/// Rows of a two-column table, largest count first.
+/// The most used tools, one row each, and the rest added up in a last row. The tools of an MCP server,
+/// named `mcp__server__tool`, count as one.
 priv fn tally(m: Map<str, u64>) -> str {
+    let sums: Map<str, u64> = Map.new()
+    for k in m.keys_view() {
+        let parts: Vec<str> = k.split("__")
+        let name = if parts.len() > 2 && parts[0] == "mcp" { parts[1].clone() } else { k.clone() }
+        sums.insert(name.clone(), (sums.lookup(name) ?? 0) + (m.lookup(k) ?? 0))
+    }
     let rows: Vec<(u64, str)> = []
-    for k in m.keys_view() { rows.push((m.lookup(k) ?? 0, k.clone())) }
+    for k in sums.keys_view() { rows.push((sums.lookup(k) ?? 0, k.clone())) }
     let s = ""
+    let shown: u64 = 0
     while rows.len() > 0 {
+        if shown == TOOLS && rows.len() > 1 {
+            let rest: u64 = 0
+            for r in rows { rest += r.0 }
+            s.push("<tr><th scope=\"row\">${rows.len()} other tools</th><td>${group(rest)}</td></tr>\n")
+            break
+        }
+        shown += 1
         let best: u64 = 0
         for i in 0..rows.len() { if rows[i].0 > rows[best].0 { best = i } }
         s.push("<tr><th scope=\"row\">${escape(rows[best].1)}</th><td>${group(rows[best].0)}</td></tr>\n")
@@ -186,7 +207,7 @@ priv fn tally(m: Map<str, u64>) -> str {
 /// The rating over time, then the newest gauntlet, then the others folded away.
 priv fn results_html(rows: Vec<str>) -> str fails { std.json.Bad } {
     if rows.is_empty() {
-        return "<p class=\"empty\">Not measured yet. The gauntlet against Stockfish at three fixed strengths has not been recorded, so there is no rating to show. This section fills in when it has.</p>"
+        return "<p class=\"empty\">Not measured yet. No match against Stockfish has been recorded.</p>"
     }
     let last = rows.len() - 1
     let s = progress_html(rows)?
@@ -355,6 +376,15 @@ test "numbers and markup" {
     assert escape("<a & \"b\">") == "&lt;a &amp; &quot;b&quot;&gt;"
     assert fixed2(0.68) == "0.68"
     assert signed(-12) == "−12"
+}
+
+test "tools of one server are added up, and so is the tail" {
+    let m: Map<str, u64> = Map.new()
+    m.insert("mcp__chrome__click", 5)
+    m.insert("mcp__chrome__type", 7)
+    assert tally(m) == "<tr><th scope=\"row\">chrome</th><td>12</td></tr>\n"
+    for i in 0..10 { m.insert("t$i", 1) }
+    assert tally(m).contains("3 other tools</th><td>3</td>")
 }
 
 test "a result row becomes a table" {
