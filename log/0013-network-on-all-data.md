@@ -2,7 +2,8 @@
 title: Train on all 253 million positions
 date: 2026-12-27
 area: evaluation
-status: open
+status: kept
+evidence: net-v2
 ---
 
 ## Why
@@ -15,8 +16,10 @@ Same shape, all the data, more steps. Then a proper test against the current net
 
 ## Result
 
-Training.
+A clear win over the old network. Validation error had stopped falling by the end, so more steps in this setup would not help.
+
+The new network also exposed a test that relied on luck. In a zugzwang position, null move hides a mate in two until its cutoffs are verified, from depth 14 on. The test now searches deep enough to reach that.
 
 ## What next
 
-If it wins, try a larger layer. If it does not, the shape is the likely limit, not the data.
+Try a larger layer on the same data.

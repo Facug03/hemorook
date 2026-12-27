@@ -10,9 +10,9 @@ What would change this: a new network, a faster engine, or longer time controls.
 
 ## evaluation: improving
 
-The network has seen a sixth of the data we have, and only one shape has been tried.
+More data made the engine much stronger. Only one shape has been tried.
 
-What would change this: more or different data, or a larger layer.
+What would change this: a larger layer, or different data.
 
 ## speed: improving
 
