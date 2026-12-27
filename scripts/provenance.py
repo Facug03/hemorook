@@ -33,7 +33,14 @@ def rows(p):
 
 
 def session(path):
-    lines = [json.loads(l) for l in open(path)]
+    # Subagents log to their own files next to the session; a fork repeats some of its parent's lines.
+    agents = sorted(pathlib.Path(path).with_suffix("").glob("subagents/**/*.jsonl"))
+    lines, seen = [], set()
+    for file in [pathlib.Path(path), *agents]:
+        for j in map(json.loads, file.read_text().splitlines()):
+            if j.get("uuid") is None or j["uuid"] not in seen:
+                lines.append(j)
+                seen.add(j.get("uuid"))
     models, versions, efforts, tools = (collections.Counter() for _ in range(4))
     usage, errors, prompts, stamps = {}, 0, 0, []
     for j in lines:
@@ -66,7 +73,7 @@ def session(path):
         "date": stamps[0].date().isoformat(), "harness": "Claude Code", "harness_versions": sorted(filter(None, versions)),
         "requests_by_model": dict(models), "effort": dict(efforts), **tok,
         "tool_calls": sum(tools.values()), "tool_errors": errors, "tools": dict(tools.most_common()),
-        "human_prompts": prompts, "active_hours": round(active / 3600, 2),
+        "subagents": len(agents), "human_prompts": prompts, "active_hours": round(active / 3600, 2),
     }
     keep = [r for r in rows(SESSIONS) if r["id"] != row["id"]] + [row]
     SESSIONS.write_text("".join(json.dumps(r) + "\n" for r in keep))
@@ -114,18 +121,21 @@ def report():
         cells = [f"{g['w']}-{g['l']}-{g['d']} ({g['elo_diff']:+d})" if (g := r["games"].get(n)) else "" for n, _ in REFS]
         print(f"| {r['date']} | {r['engine']} | {r['tc']} | " + " | ".join(cells) + " |")
     log = subprocess.run(["git", "-C", str(ROOT), "log", "--numstat", "--format=%x00%B%x01"], text=True, capture_output=True).stdout
-    by = collections.defaultdict(lambda: [0, 0, 0])
+    skip = ("src/net_data.blood", "scripts/openings.epd", "web/bun.lock")
+    by = collections.defaultdict(lambda: [0, 0, 0, 0, 0])
     for c in filter(None, log.split("\0")):
         body, _, stat = c.partition("\x01")
         t = TRAILER.search(body)
-        k = f"{t[1]} {t[2] or ''} [{t[3]}]" if t else "human / undeclared"
-        by[k][0] += 1
+        row = by[f"{t[1]} {t[2] or ''} [{t[3]}]" if t else "human / undeclared"]
+        row[0] += 1
         for a, d, f in re.findall(r"^(\d+)\t(\d+)\t(.+)$", stat, re.M):
-            if f not in ("src/net_data.blood", "scripts/openings.epd"):
-                by[k][1] += int(a); by[k][2] += int(d)
-    print("\n## Commits\n\n| Made with | Commits | Lines + | Lines - |\n|---|--:|--:|--:|")
-    for k, (n, a, d) in by.items():
-        print(f"| {k} | {n} | {a} | {d} |")
+            if f not in skip:
+                at = 3 if f.startswith("web/") else 1
+                row[at] += int(a)
+                row[at + 1] += int(d)
+    print("\n## Commits\n\n| Made with | Commits | Engine + | Engine - | Web + | Web - |\n|---|--:|--:|--:|--:|--:|")
+    for k, v in by.items():
+        print(f"| {k} | " + " | ".join(map(str, v)) + " |")
 
 
 cmd = sys.argv[1:]

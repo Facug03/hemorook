@@ -1,0 +1,27 @@
+# Static site only: the engine runs in the visitor's browser, so the bot keeps the CPU.
+# HEMOROOK_DOMAIN comes from the caddy service environment (see README.md).
+{$HEMOROOK_DOMAIN} {
+	root * /srv/hemorook-web
+	encode zstd gzip
+
+	@wasm path *.wasm
+	header @wasm Content-Type application/wasm
+
+	# Files keep their names between releases: browsers revalidate, fonts are the exception.
+	@pages not path /fonts/*
+	header @pages Cache-Control "no-cache"
+	@fonts path /fonts/*
+	header @fonts Cache-Control "public, max-age=31536000, immutable"
+
+	header {
+		Content-Security-Policy "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Cross-Origin-Opener-Policy same-origin
+		-Server
+	}
+
+	file_server
+}

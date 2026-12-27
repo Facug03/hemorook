@@ -1,0 +1,222 @@
+/// The engine as WebAssembly: a few C-style exports over one boxed engine, called from a Web Worker.
+/// Text goes in and out as UTF-8 in buffers the page allocates with `blood_alloc`.
+namespace hemorook
+
+priv struct Engine {
+    e: Env
+    w: Worker
+    g: Game
+    /// The moves played so far, in standard notation.
+    sans: Vec<str>
+}
+
+/// Builds the engine with a table of `mb` MiB. 0 means the network could not be read.
+@export("hk_new")
+pub fn hk_new(mb: u32) -> u64 {
+    let e = Env.new(mb.to_u64(), 1) catch { BadNet {} => return 0 }
+    let p = parse_fen(e.tb, START_FEN) catch { BadFen {} => return 0 }
+    std.hot.box_new(Engine { e: move e, w: Worker.new(0), g: Game { pos: p, keys: [p.key] }, sans: [] })
+}
+
+/// Forgets the previous game.
+@export("hk_reset")
+pub fn hk_reset(h: u64) {
+    std.hot.with_box_mut<Engine, ()>(h, { mut x =>
+        x.w.reset()
+        x.e.tt.clear()
+    })
+}
+
+/// Sets the position from "FEN|move move ...". 0 when it worked, 1 for a bad FEN, 2 for an illegal move.
+@export("hk_position")
+pub fn hk_position(h: u64, line: [u8]) -> u32 {
+    let s = std.bytes.to_str(line) ?? ""
+    let parts: Vec<str> = []
+    for x in s.split("|") { parts.push(x.clone()) }
+    if parts.len() != 2 { return 1 }
+    std.hot.with_box_mut<Engine, u32>(h, { mut x => play_line(mut x, parts[0], parts[1]) })
+}
+
+priv fn play_line(mut x: Engine, fen: str, moves: str) -> u32 {
+    let p = parse_fen(x.e.tb, fen) catch { BadFen {} => return 1 }
+    let keys: Vec<u64> = [p.key]
+    let sans: Vec<str> = []
+    for ms in moves.split(" ") {
+        if ms.is_empty() { continue }
+        let m = parse_move(x.e.tb, p, ms)
+        if m == 0 { return 2 }
+        sans.push(san(x.e.tb, p, m))
+        make_move(x.e.tb, mut p, m)
+        keys.push(p.key)
+    }
+    x.g.pos = p
+    x.g.keys = move keys
+    x.sans = move sans
+    0
+}
+
+/// Writes five lines: FEN, status, 1 if in check, legal moves as "e2e4=e4", and the moves played.
+@export("hk_state")
+pub fn hk_state(h: u64, mut out: [u8]) -> u32 {
+    let s = std.hot.with_box_mut<Engine, str>(h, { mut x => describe(x) })
+    copy_out(s, mut out)
+}
+
+priv fn describe(x: Engine) -> str {
+    let p = x.g.pos
+    let buf: [u32; 256] = [0; 256]
+    let n = gen_moves(x.e.tb, p, mut buf, 0, true, true)
+    let s = "${fen_of(p)}\n${status(x.g, n)}\n${if p.checkers != 0 { "1" } else { "0" }}\n"
+    for i in 0..n {
+        if i > 0 { s.push(" ") }
+        let m = buf[i].to_u64()
+        s.push(move_str(m))
+        s.push(":")
+        s.push(san(x.e.tb, p, m))
+    }
+    s.push("\n")
+    for i in 0..x.sans.len() {
+        if i > 0 { s.push(" ") }
+        s.push(x.sans[i])
+    }
+    s
+}
+
+priv fn status(g: Game, legal: u64) -> str {
+    let p = g.pos
+    if legal == 0 { return if p.checkers != 0 { "checkmate" } else { "stalemate" } }
+    if bare(p) { return "material" }
+    if p.half >= 100 { return "fifty" }
+    let seen: u64 = 0
+    for i in 0..g.keys.len() { if g.keys[i] == p.key { seen += 1 } }
+    if seen >= 3 { "repetition" } else { "play" }
+}
+
+/// Neither side can ever mate: at most one minor piece, or only bishops on one square colour.
+priv fn bare(p: Pos) -> bool {
+    if p.pt[PAWN] | p.pt[ROOK] | p.pt[QUEEN] != 0 { return false }
+    if (p.pt[KNIGHT] | p.pt[BISHOP]).popcount() <= 1 { return true }
+    let light: u64 = 0x55AA55AA55AA55AA
+    p.pt[KNIGHT] == 0 && (p.pt[BISHOP] & light == 0 || p.pt[BISHOP] & ~light == 0)
+}
+
+priv fn fen_of(p: Pos) -> str {
+    let b = std.bytes.Bytes.new()
+    for k in 0u64..8 {
+        let r = 7 - k
+        let gap: u8 = 0
+        for f in 0u64..8 {
+            let pc = p.at(r * 8 + f)
+            if pc >= 12 { gap += 1 } else {
+                if gap > 0 { b.push_byte('0' + gap) }
+                gap = 0
+                b.push_byte("PNBRQKpnbrqk".byte(pc))
+            }
+        }
+        if gap > 0 { b.push_byte('0' + gap) }
+        if r > 0 { b.push_byte('/') }
+    }
+    let s = b.to_str() ?? ""
+    let rights = ""
+    if p.castle & WK != 0 { rights.push("K") }
+    if p.castle & WQ != 0 { rights.push("Q") }
+    if p.castle & BK != 0 { rights.push("k") }
+    if p.castle & BQ != 0 { rights.push("q") }
+    if rights.is_empty() { rights.push("-") }
+    let ep = if p.ep == NO_SQ { "-".clone() } else { square(p.ep) }
+    "$s ${if p.stm == WHITE { "w" } else { "b" }} $rights $ep ${p.half} ${p.full}"
+}
+
+priv fn square(s: u64) -> str {
+    let b = std.bytes.Bytes.new()
+    b.push_byte((s & 7).to_u8() + 'a')
+    b.push_byte((s >> 3).to_u8() + '1')
+    b.to_str() ?? "-"
+}
+
+/// Standard algebraic notation of a legal move.
+priv fn san(t: Tables, p: Pos, m: u64) -> str {
+    let from = m_from(m)
+    let to = m_to(m)
+    let kind = p.at(from) % 6
+    let s = ""
+    if m_flag(m) == F_CASTLE {
+        s.push(if to > from { "O-O" } else { "O-O-O" })
+    } else {
+        let name = move_str(m)
+        if kind == PAWN {
+            if is_capture(m) { s.push(name[0..1]) }
+        } else {
+            s.push("PNBRQK"[kind..kind + 1])
+            let buf: [u32; 256] = [0; 256]
+            let n = gen_moves(t, p, mut buf, 0, true, true)
+            let twin = false
+            let same_file = false
+            let same_rank = false
+            for i in 0..n {
+                let o = m_from(buf[i].to_u64())
+                if o != from && m_to(buf[i].to_u64()) == to && p.at(o) == p.at(from) {
+                    twin = true
+                    if o & 7 == from & 7 { same_file = true }
+                    if o >> 3 == from >> 3 { same_rank = true }
+                }
+            }
+            if twin && (!same_file || same_rank) { s.push(name[0..1]) }
+            if twin && same_file { s.push(name[1..2]) }
+        }
+        if is_capture(m) { s.push("x") }
+        s.push(square(to))
+        if is_promo(m) {
+            s.push("=")
+            s.push("PNBRQK"[promo_type(m)..promo_type(m) + 1])
+        }
+    }
+    let q = p
+    make_move(t, mut q, m)
+    if q.checkers != 0 { s.push(if has_legal(t, q) { "+" } else { "#" }) }
+    s
+}
+
+/// Searches to a depth or a node budget (0 = no limit; give one). Writes four lines:
+/// best move, "cp N" or "mate N" for the side to move, "depth nodes", and the main line in SAN.
+@export("hk_search")
+pub fn hk_search(h: u64, depth: u32, nodes: u32, mut out: [u8]) -> u32 {
+    let s = std.hot.with_box_mut<Engine, str>(h, { mut x =>
+        provide { std.sys.Stdio.Null } { run(mut x, depth.to_u64(), nodes.to_u64()) }
+    })
+    copy_out(s, mut out)
+}
+
+priv fn run(mut x: Engine, depth: u64, nodes: u64) -> str needs { std.sys.Stdio } {
+    x.e.stop.store(false, .Relaxed)
+    let _ = x.e.tt.age.fetch_add(1, .Relaxed)
+    x.e.nodes[0].store(0, .Relaxed)
+    load_root(mut x.w, x.g)
+    think(x.e, mut x.w, Limits { start: 0, soft: 0, hard: 0, depth: if depth == 0 && nodes == 0 { 1 } else { depth }, nodes, quiet: true })
+    // A search cut off by its budget was still inside its last depth.
+    let done = if x.e.stop.load(.Relaxed) { x.w.done_depth - 1 } else { x.w.done_depth }
+    let s = "${move_str(x.w.best)}\n${score_str(x.w.score)}\n$done ${x.w.nodes}\n"
+    let p = x.g.pos
+    for i in 0..x.w.pvn[0] {
+        let m = parse_move(x.e.tb, p, move_str(x.w.pv[i].to_u64()))
+        if m == 0 { break }
+        if i > 0 { s.push(" ") }
+        s.push(san(x.e.tb, p, m))
+        make_move(x.e.tb, mut p, m)
+    }
+    s
+}
+
+/// Leaf count to `depth`, to check the build against the native engine.
+@export("hk_perft")
+pub fn hk_perft(h: u64, depth: u32) -> u64 {
+    std.hot.with_box_mut<Engine, u64>(h, { mut x => perft(x.e.tb, x.g.pos, depth.to_u64()) })
+}
+
+/// Copies `s` into `out` and returns its length, or 0 when it does not fit.
+priv fn copy_out(s: str, mut out: [u8]) -> u32 {
+    let b: [u8] = s
+    if b.len() > out.len() { return 0 }
+    for i in 0..b.len() { out[i] = b[i] }
+    b.len().to_u32()
+}

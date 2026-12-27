@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hemorook: a chess engine written in Blood</title>
+<meta name="description" content="Play a chess engine written from scratch in the Blood language. It runs in your browser as WebAssembly.">
+<meta name="theme-color" content="#0a0a0a">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/sometype-mono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/big-shoulders.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
+  <filter id="ink" x="-5%" y="-20%" width="110%" height="140%"><feTurbulence type="fractalNoise" baseFrequency=".09" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="3"/></filter>
+  <symbol id="p" viewBox="0 0 48 48"><path d="M24 7a7.5 7.5 0 0 1 5 13.1h3v4h-4c.4 6 2.6 9.9 6 12.9v5H14v-5c3.4-3 5.6-6.9 6-12.9h-4v-4h3A7.5 7.5 0 0 1 24 7z"/></symbol>
+  <symbol id="n" viewBox="0 0 48 48"><path d="M20 5l4 5c10 2 15 11 14 27v5H13v-5c1-7 9-9 10-15l-8 6-6-1-2-5 9-11z"/><path class="cut" d="M20.5 13.5l3 1.5-2.5 2z"/></symbol>
+  <symbol id="b" viewBox="0 0 48 48"><path d="M24 4a3 3 0 0 1 2 5.2c5 4.2 8 8.6 8 13.3 0 4-1.8 6.5-4.5 8.5L33 37v5H15v-5l3.5-6C15.8 29 14 26.5 14 22.5c0-4.7 3-9.1 8-13.3A3 3 0 0 1 24 4z"/><path class="cut" d="M27.5 13l2.3 1.8-6.6 9.2-2.3-1.7zM17 31.5h14v2.3H17z"/></symbol>
+  <symbol id="r" viewBox="0 0 48 48"><path d="M11 6h7v5h3V6h6v5h3V6h7v11l-4.5 4.5V33L37 38v4H11v-4l4.5-5V21.5L11 17z"/><path class="cut" d="M15.5 20h17v2.2h-17zM15.5 32h17v2.2h-17z"/></symbol>
+  <symbol id="q" viewBox="0 0 48 48"><path d="M24 4a3.2 3.2 0 0 1 1.8 5.8L30 19l6-7.2a3 3 0 1 1 3.3.8L35 31l2 7v4H11v-4l2-7-4.3-18.4a3 3 0 1 1 3.3-.8l6 7.2 4.2-9.2A3.2 3.2 0 0 1 24 4z"/><path class="cut" d="M13.5 30.5h21v2.3h-21z"/></symbol>
+  <symbol id="k" viewBox="0 0 48 48"><path d="M22 3h4v4h4v4h-4v4.5c2-1.7 4.3-2.5 6.7-2.5 5 0 8.3 3.5 8.3 8 0 4.6-3 7.6-7 10.5l2 6.5v4H12v-4l2-6.5c-4-2.9-7-5.9-7-10.5 0-4.5 3.3-8 8.3-8 2.4 0 4.7.8 6.7 2.5V11h-4V7h4z"/><path class="cut" d="M14 31h20v2.3H14zM22.9 18h2.2v10h-2.2z"/></symbol>
+</svg>
+
+<header class="wide top">
+  <h1><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M9 4h8v5h4V4h6v5h4V4h8v13l-5 5v13l4 5v4H33c0 2-1 2-1 3a1.5 1.5 0 0 1-3 0c0-1 0-2-1-3H10v-4l4-5V22l-5-5z"/></svg>Hemorook</h1>
+  <p class="lead">A chess engine written from scratch in <mark>Blood</mark>, with its own neural network.
+  The board below is the <mark>real engine</mark>, compiled to WebAssembly. It thinks <mark>on your device</mark>.</p>
+</header>
+
+<main>
+<section class="wide play" aria-label="Play Hemorook">
+  <div class="stage">
+    <div id="board" class="board" role="grid" aria-label="Chessboard" aria-describedby="keys"></div>
+    <div id="promo" class="promo" role="group" aria-label="Promote to" hidden></div>
+  </div>
+  <div class="desk">
+    <p id="status" class="status" role="status">Loading the engine.</p>
+    <noscript><p class="empty">The board needs JavaScript and WebAssembly.</p></noscript>
+    <fieldset class="tabs"><legend>You play</legend>
+      <label><input type="radio" id="white" name="side" value="w" checked><span>White</span></label>
+      <label><input type="radio" id="red" name="side" value="b"><span>Red</span></label>
+    </fieldset>
+    <label class="field" for="level">Hemorook looks at
+      <select id="level">
+        <option value="1,0">one move ahead</option>
+        <option value="4,0">four moves ahead</option>
+        <option value="0,20000" selected>20,000 positions</option>
+        <option value="0,200000">200,000 positions</option>
+        <option value="0,1000000">1,000,000 positions</option>
+      </select>
+    </label>
+    <div class="actions">
+      <button id="new" type="button">New game</button>
+      <button id="undo" type="button" disabled>Take back</button>
+      <button id="flip" type="button">Flip board</button>
+    </div>
+    <div class="mind">
+      <h2>What it thinks</h2>
+      <p id="score" class="score">No evaluation yet.</p>
+      <div class="bar" aria-hidden="true"><i id="bar"></i></div>
+      <p id="work" class="dim"></p>
+      <p id="line" class="line"></p>
+    </div>
+    <ol id="moves" class="moves" aria-label="Moves played" tabindex="0"></ol>
+    <p id="keys" class="dim keys">Click or drag a piece. With a keyboard, use the arrow keys, Enter to pick up and drop, and Escape to cancel.</p>
+  </div>
+</section>
+
+<section class="wide split">
+  <div class="rail"><h2>How it plays</h2><p>Every part is Blood: move generation, search, evaluation, and the program that trained the network.</p></div>
+  <dl class="parts">
+    <div><dt>Board</dt><dd>One 64-bit number per piece type and colour. Sliding pieces look up their moves in tables the engine builds when it starts.</dd></div>
+    <div><dt>Search</dt><dd>It looks one move deeper at a time, spends its effort on the most promising line, and checks the alternatives with a cheaper test. Lines that look hopeless are cut short.</dd></div>
+    <div><dt>Evaluation</dt><dd>A small neural network scores each position from both sides of the board. Its training positions come from the open <a href="https://huggingface.co/datasets/Lichess/chess-position-evaluations">Lichess evaluation dataset</a>.</dd></div>
+    <div><dt>Two builds</dt><dd>The native engine speaks UCI and searches on several threads. The one on this page uses a single thread and a smaller table, so it is slower and weaker at the same thinking time.</dd></div>
+  </dl>
+</section>
+
+<section class="wide split">
+  <div class="rail"><h2>What built it</h2><p>An AI model wrote the engine inside a coding harness. These totals come from the session log, not from memory.</p></div>
+  <div class="built">
+    {{built}}
+    <table class="tally"><caption>Tool calls by tool</caption><tbody>
+{{tools}}</tbody></table>
+  </div>
+</section>
+
+<section class="wide split">
+  <div class="rail"><h2>How strong it is</h2><p>The native engine against Stockfish with its strength limited to a fixed level. Any other engine can sit the same test.</p></div>
+  <div class="results" tabindex="0">{{results}}</div>
+</section>
+
+<section class="wide split">
+  <div class="rail"><h2>Run it yourself</h2><p>The native build works in any chess program that supports UCI.</p></div>
+  <div><pre tabindex="0"><code>git clone {{repo}}
+cd hemorook
+scripts/get_blood.sh ~/blood    <span># the pinned compiler</span>
+export PATH=~/blood:$PATH
+blood build --opt 3 --lto thin -o build/hemorook
+build/hemorook</code></pre>
+  <p><a href="{{repo}}">Source code on GitHub</a></p></div>
+</section>
+</main>
+
+<footer class="wide">
+  <p>Hemorook is an independent project. It is not affiliated with or endorsed by the makers of <a href="https://blood-lang.org/">Blood</a>, whose site inspired the look of this one.</p>
+  <p>Pieces drawn for this project, MIT licence. Type: <a href="fonts/OFL-sometype-mono.txt">Sometype Mono</a> and <a href="fonts/OFL-big-shoulders.txt">Big Shoulders</a>, SIL Open Font License.</p>
+</footer>
+</body>
+</html>

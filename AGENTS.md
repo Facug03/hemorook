@@ -34,6 +34,12 @@ Trailers say who; `scripts/provenance.py` says how much and how well:
   path or output is copied.
 - `gauntlet NAME ENGINE` plays any UCI engine against fixed Stockfish levels, so engines from different models,
   harnesses or people share one ruler. Keep the machine idle, and compare rows only at the same TC.
-- `report` prints it all.
+- `report` prints it all, with the website counted apart from the engine.
 
 It is one engine per builder, not a controlled experiment: prompts, human help, language and budget differ too.
+
+## Website
+
+`web/` is the landing page: the engine as WebAssembly, a page generated in Blood from `provenance/`, and a small
+TypeScript client (bun, Biome). After changing `src/` or the network run `web/build.sh`; after changing only
+`provenance/`, `web/build.sh --page`. See `web/README.md`.

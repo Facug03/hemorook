@@ -1,0 +1,19 @@
+{
+  "name": "hemorook-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "./build.sh",
+    "dev": "bun test/serve.ts",
+    "format": "biome format --write",
+    "lint": "biome check --error-on-warnings && tsc",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@fontsource-variable/sometype-mono": "^6.0.0",
+    "@fontsource/big-shoulders-display": "^6.0.1",
+    "@types/bun": "^1.5.0",
+    "typescript": "^7.1.2"
+  }
+}
