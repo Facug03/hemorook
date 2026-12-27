@@ -2,8 +2,8 @@
 title: Repeat the razoring test
 date: 2026-12-27
 area: search
-status: open
-evidence: razor-1
+status: kept
+evidence: razor-1, razor
 ---
 
 ## Why
@@ -16,8 +16,8 @@ The same on and off match again, with nothing else running.
 
 ## Result
 
-Running.
+No gain to see here either. The first match had suggested a small one.
 
 ## What next
 
-If it does not pay for itself, it is tuned or removed.
+It joins the other unproven techniques: tuned first, and removed if that does not help. Matches stay on a quiet machine.

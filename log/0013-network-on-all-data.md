@@ -15,7 +15,7 @@ Same shape, all the data, more steps. Then a proper test against the current net
 
 ## Result
 
-Not started. It waits for the search tests, because training would disturb the matches.
+Training.
 
 ## What next
 
