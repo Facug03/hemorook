@@ -10,8 +10,9 @@ it is free for static files and keeps the site out of server moves. The bot's se
     bunx wrangler login     # once, in the browser
     bun run deploy          # builds, then uploads build/site
 
-It goes live at `hemorook.<account>.workers.dev`. A custom domain needs its DNS on Cloudflare (the registrar can be
-any); add it in the dashboard under the Worker's domains. To leave, publish `build/site` elsewhere: only `_headers`
+It goes live at hemorook.com: `routes` in `wrangler.jsonc` makes Cloudflare create the DNS record and the certificate.
+Another domain needs its DNS on Cloudflare (the registrar can be any); for a free address instead, remove `routes` and
+set `workers_dev` to true. To leave, publish `build/site` elsewhere: only `_headers`
 and `wrangler.jsonc` are specific to Cloudflare, and the Caddyfile here holds the same headers.
 
 ## The bot's server
