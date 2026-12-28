@@ -1,20 +1,9 @@
+import { $, icon, type Kind, label, light, nameOf, pieces, SIDE, type Side } from "./board";
 import { START, type State, type Status, type Thought } from "./engine";
 import type { Reply, Request } from "./worker";
 
-type Side = "w" | "b";
-type Kind = "p" | "n" | "b" | "r" | "q" | "k";
-interface Man {
-  side: Side;
-  kind: Kind;
-}
 type View = Omit<State, "status"> & { status: Status | "loading" };
 
-/** The element with this id. The page and this script ship together, so a missing one is a bug. */
-function $<T extends HTMLElement>(id: string, type: new () => T): T {
-  const e = document.getElementById(id);
-  if (!(e instanceof type)) throw new Error(`#${id} is missing`);
-  return e;
-}
 const board = $("board", HTMLDivElement);
 const promo = $("promo", HTMLDivElement);
 const levelBox = $("level", HTMLSelectElement);
@@ -22,7 +11,6 @@ const statusLine = $("status", HTMLParagraphElement);
 const undo = $("undo", HTMLButtonElement);
 const fresh = $("new", HTMLButtonElement);
 const NAMES: Record<Kind, string> = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
-const SIDE: Record<Side, string> = { w: "White", b: "Red" };
 const DRAWN: Partial<Record<View["status"], string>> = {
   stalemate: "Draw by stalemate.",
   material: "Draw. Neither side has enough pieces to mate.",
@@ -162,10 +150,7 @@ for (let r = 0; r < 8; r++) {
   }
 }
 /** Name of the square at a screen index, and back. The mapping is its own inverse under a flip. */
-const nameAt = (i: number) => {
-  const j = flipped ? 63 - i : i;
-  return `${"abcdefgh".charAt(j % 8)}${8 - (j >> 3)}`;
-};
+const nameAt = (i: number) => nameOf(i, flipped);
 const indexOf = (sq: string) => {
   const j = (8 - Number(sq.charAt(1))) * 8 + "abcdefgh".indexOf(sq.charAt(0));
   return flipped ? 63 - j : j;
@@ -173,31 +158,6 @@ const indexOf = (sq: string) => {
 const button = (sq: string) => squares[indexOf(sq)] as HTMLButtonElement;
 /** The square under an event target or a point, if any. */
 const squareOf = (t: EventTarget | null) => (t instanceof Element ? t.closest<HTMLButtonElement>(".sq") : null);
-
-function pieces(): Record<string, Man> {
-  const out: Record<string, Man> = {};
-  const rows = state.fen.split(" ")[0]?.split("/") ?? [];
-  rows.forEach((row, r) => {
-    let f = 0;
-    for (const ch of row) {
-      if (ch >= "1" && ch <= "8") {
-        f += Number(ch);
-        continue;
-      }
-      out[`${"abcdefgh".charAt(f++)}${8 - r}`] = { side: ch < "a" ? "w" : "b", kind: ch.toLowerCase() as Kind };
-    }
-  });
-  return out;
-}
-
-function icon(p: Man): SVGSVGElement {
-  const NS = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(NS, "svg");
-  svg.setAttribute("class", p.side);
-  svg.setAttribute("aria-hidden", "true");
-  svg.appendChild(document.createElementNS(NS, "use")).setAttribute("href", `#${p.kind}`);
-  return svg;
-}
 
 const targets = (from: string) =>
   new Set(
@@ -207,7 +167,7 @@ const targets = (from: string) =>
   );
 
 function render() {
-  const men = pieces(),
+  const men = pieces(state.fen),
     last = moves.at(-1),
     mine = myTurn();
   const to = picked ? targets(picked) : new Set<string>();
@@ -217,7 +177,7 @@ function render() {
     const own = mine && p?.side === human;
     const inCheck = state.check && p?.kind === "k" && p.side === turn();
     b.className = "sq";
-    b.classList.toggle("light", ((i >> 3) + i) % 2 === 0);
+    b.classList.toggle("light", light(i));
     b.classList.toggle("own", own);
     b.classList.toggle("last", !!last && (last.startsWith(sq) || last.slice(2, 4) === sq));
     b.classList.toggle("sel", picked === sq);
@@ -233,21 +193,13 @@ function render() {
     );
     b.replaceChildren();
     if (p) b.append(icon(p));
-    if (i >= 56) label(b, "f", sq.charAt(0));
-    if (i % 8 === 0) label(b, "r", sq.charAt(1));
+    label(b, i, sq);
   });
   const next = chosen();
   statusLine.textContent = say() + (next === human ? "" : ` You play ${SIDE[next]} from the next game.`);
   undo.disabled = !canTakeBack();
   fresh.classList.toggle("next", broken || (state.status !== "play" && state.status !== "loading"));
   showMoves();
-}
-
-function label(b: HTMLElement, cls: string, text: string) {
-  const e = b.appendChild(document.createElement("b"));
-  e.className = cls;
-  e.setAttribute("aria-hidden", "true");
-  e.textContent = text;
 }
 
 function say(): string {
@@ -312,7 +264,7 @@ function choose(sq: string) {
     if (state.legal[picked + sq]) return play(picked + sq);
     return offer(picked + sq);
   }
-  picked = picked !== sq && pieces()[sq]?.side === human ? sq : null;
+  picked = picked !== sq && pieces(state.fen)[sq]?.side === human ? sq : null;
   render();
 }
 

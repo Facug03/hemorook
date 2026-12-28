@@ -1,8 +1,8 @@
 /// Fills the page templates with the project's own records, so no figure on the site is typed by hand.
 ///
-///     site PAGE_DIR PROVENANCE_DIR REPO_URL SITE_URL HOME_DATE OUT_DIR COMMITS AREAS ENTRY...
+///     site PAGE_DIR PROVENANCE_DIR REPO_URL SITE_URL HOME_DATE STRENGTH_DATE OUT_DIR COMMITS AREAS ENTRY...
 ///
-/// HOME_DATE is the day the sources of the home page last changed, for the sitemap.
+/// The dates are the days the sources of those pages last changed, for the sitemap.
 /// A slot is `{{name}}`. An unknown slot or a malformed record stops the build.
 namespace site
 
@@ -33,23 +33,35 @@ pub struct NoSlot { name: str }
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } {
     try {
         let a = std.os.args()
-        if a.len() < 9 {
-            std.sys.Stdio.eprintln("usage: site PAGE_DIR PROVENANCE_DIR REPO_URL SITE_URL HOME_DATE OUT_DIR COMMITS AREAS ENTRY...")
+        if a.len() < 10 {
+            std.sys.Stdio.eprintln("usage: site PAGE_DIR PROVENANCE_DIR REPO_URL SITE_URL HOME_DATE STRENGTH_DATE OUT_DIR COMMITS AREAS ENTRY...")
             return 2
         }
         let repo = escape(a[2])
         let built = read_built(lines_of("${a[1]}/sessions.jsonl")?)?
         let rows = lines_of("${a[1]}/results.jsonl")?
         let trials = read_experiments(lines_of("${a[1]}/experiments.jsonl")?)?
-        let commits = read_commits(lines_of(a[6])?)
+        let commits = read_commits(lines_of(a[7])?)
         let entries: Vec<Entry> = []
-        for i in 8..a.len() { entries.push(read_entry(a[i], std.sys.Fs.read_text(a[i])?)?) }
+        for i in 9..a.len() { entries.push(read_entry(a[i], std.sys.Fs.read_text(a[i])?)?) }
         let slots: Map<str, str> = Map.new()
         slots.insert("built", built_html(built))
         slots.insert("tools", tally(built.tools))
-        slots.insert("results", results_html(rows)?)
+        if rows.is_empty() { return complain("no match against Stockfish is recorded") }
+        // The newest version must have its games: scripts/games.py writes them.
+        let games = std.sys.Fs.read_text("${a[1]}/games/${std.json.Cursor.new(rows[rows.len() - 1]).field("sha256")?.as_str()?}.json")?
+        slots.insert("results", gauntlet_table(rows[rows.len() - 1])?)
+        slots.insert("tables", results_html(rows)?)
+        slots.insert("progress", progress_html(rows)?)
+        slots.insert("overlap", if last_two_overlap(rows)? { " The last two are too close for this test to tell apart." } else { "" })
+        slots.insert("versions", versions_html(rows)?)
+        slots.insert("marks", marks_html(rows)?)
+        slots.insert("fallback", games_html(games)?)
+        slots.insert("total", count_in(games, "total")?)
+        slots.insert("stopped", count_in(games, "stopped")?)
+        slots.insert("pieces", std.sys.Fs.read_text("${a[0]}/pieces.svg")?)
         slots.insert("latest", index_html(entries, "log", false, 3))
-        slots.insert("areas", areas_html(read_areas(std.sys.Fs.read_text(a[7])?)?, trials)?)
+        slots.insert("areas", areas_html(read_areas(std.sys.Fs.read_text(a[8])?)?, trials)?)
         slots.insert("open", index_html(entries, "", true, entries.len()))
         slots.insert("closed", index_html(entries, "", false, entries.len()))
         slots.insert("entries", entries_html(entries, trials, commits, repo)?)
@@ -57,11 +69,12 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } {
         slots.insert("repo", repo)
         slots.insert("site", escape(a[3]))
         slots.insert("home_date", escape(a[4]))
+        slots.insert("strength_date", escape(a[5]))
         // The log page lists every commit, so it changes with each one.
         slots.insert("log_date", if commits.is_empty() { a[4].clone() } else { escape(commits[0].date) })
-        for name in ["index.html", "log.html", "404.html", "sitemap.xml", "robots.txt", "llms.txt"] {
+        for name in ["index.html", "strength.html", "log.html", "404.html", "sitemap.xml", "robots.txt", "llms.txt"] {
             let out = fill(std.sys.Fs.read_text("${a[0]}/$name")?, slots)?
-            std.sys.Fs.write("${a[5]}/$name", std.bytes.of_str(out))?
+            std.sys.Fs.write("${a[6]}/$name", std.bytes.of_str(out))?
         }
         0
     } catch {
@@ -204,16 +217,12 @@ priv fn tally(m: Map<str, u64>) -> str {
     s
 }
 
-/// The rating over time, then the newest gauntlet, then the others folded away.
+/// The newest gauntlet, then the others folded away.
 priv fn results_html(rows: Vec<str>) -> str fails { std.json.Bad } {
-    if rows.is_empty() {
-        return "<p class=\"empty\">Not measured yet. No match against Stockfish has been recorded.</p>"
-    }
     let last = rows.len() - 1
-    let s = progress_html(rows)?
-    s.push(gauntlet_table(rows[last])?)
+    let s = gauntlet_table(rows[last])?
     if last > 0 {
-        s.push("<details><summary>Earlier and other results</summary>\n")
+        s.push("<details><summary>Earlier versions</summary>\n")
         for i in 0..last { s.push(gauntlet_table(rows[last - 1 - i])?) }
         s.push("</details>\n")
     }
@@ -282,9 +291,9 @@ priv fn rate(games: Vec<(f64, f64, f64)>) -> Option<Rating> {
 
 priv fn expected(diff: f64) -> f64 { 1.0 / (1.0 + std.f64.pow(10.0, 0.0 - diff / 400.0)) }
 
-/// Hemorook's versions on one scale, oldest first. Only rows with the newest row's time control and
-/// reference engine are comparable; fewer than two of them make no history.
-priv fn progress_html(rows: Vec<str>) -> str fails { std.json.Bad } {
+/// Hemorook's versions on one scale, newest first, and what they were measured with. Only rows with the
+/// newest row's time control and reference engine are comparable.
+priv fn history(rows: Vec<str>) -> (Vec<Version>, str) fails { std.json.Bad } {
     let same = ""
     let all: Vec<Version> = []
     for i in 0..rows.len() {
@@ -305,6 +314,23 @@ priv fn progress_html(rows: Vec<str>) -> str fails { std.json.Bad } {
         }
         if rate(games) is .Some(x) { all.push(Version { name: move name, date: c.field("date")?.as_str()?, rating: x }) }
     }
+    (all, same)
+}
+
+/// Whether the intervals of the two newest versions share a value.
+priv fn last_two_overlap(rows: Vec<str>) -> bool fails { std.json.Bad } {
+    let h = history(rows)?
+    if h.0.len() < 2 { return false }
+    let a = h.0[0].rating
+    let b = h.0[1].rating
+    std.f64.abs(a.at - b.at) < a.margin + b.margin
+}
+
+/// The rating of each version, oldest first. Fewer than two make no history.
+priv fn progress_html(rows: Vec<str>) -> str fails { std.json.Bad } {
+    let found = history(rows)?
+    let all = found.0
+    let same = found.1
     if all.len() < 2 { return "" }
     let lo: f64 = 8000.0
     let hi: f64 = -2000.0
@@ -336,9 +362,9 @@ priv fn version_row(v: Version, lo: f64, hi: f64) -> str {
     s
 }
 
-priv fn opponent(key: str) -> str {
+pub fn opponent(key: str) -> str {
     if key.starts_with("sf-") { "Stockfish at ${escape(key[3..key.len()].clone())}" }
-    else if key.starts_with("sfn-") { "Full Stockfish, ${group(std.num.parse_u64(key[4..key.len()].clone()) ?? 0)} positions a move" }
+    else if key.starts_with("sfn-") { "Full Stockfish, up to ${group(std.num.parse_u64(key[4..key.len()].clone()) ?? 0)} positions a move" }
     else { escape(key) }
 }
 

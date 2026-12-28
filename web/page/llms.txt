@@ -6,7 +6,8 @@ An AI model wrote the engine inside a coding harness. The totals on the site com
 
 ## Pages
 
-- [Home]({{site}}/): play the engine, how it works, what built it and how strong it is
+- [Home]({{site}}/): play the engine, how it works, and what built it
+- [How strong it is]({{site}}/strength): every result against Stockfish 19, by version, with replayable games
 - [Decision log]({{site}}/log): every technical decision, including the ones that failed, with the matches behind it
 
 ## Source

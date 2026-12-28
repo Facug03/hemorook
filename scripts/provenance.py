@@ -135,8 +135,9 @@ def gauntlet(name, engine):
     if not sf:
         raise SystemExit("stockfish is not installed")
     ver = subprocess.run([sf], input="uci\nquit\n", text=True, capture_output=True).stdout.split("id name ")[1].split("\n")[0]
+    sha = hashlib.sha256(pathlib.Path(engine).read_bytes()).hexdigest()[:16]
     for ref, options in REFS:
-        env = dict(os.environ, NAME_A="engine", NAME_B=ref, TC=tc, OPT_B=options)
+        env = dict(os.environ, NAME_A="engine", NAME_B=ref, TC=tc, OPT_B=options, PGN=f"results/gauntlet-{sha}-{ref}.pgn")
         out = subprocess.run([ROOT / "scripts/match.sh", engine, sf, rounds], env=env, text=True, capture_output=True).stdout
         w, l, d = map(int, re.findall(r"Wins: (\d+), Losses: (\d+), Draws: (\d+)", out)[-1])
         if late := len(re.findall(r"Finished game .*on time", out)):
@@ -149,7 +150,7 @@ def gauntlet(name, engine):
     git = lambda *a: subprocess.run(["git", "-C", str(ROOT), *a], text=True, capture_output=True).stdout.strip()
     commit = os.environ.get("COMMIT") or git("rev-parse", "--short", "HEAD")
     row = {"date": datetime.date.today().isoformat(), "engine": name, "tc": tc, "reference": ver,
-           "sha256": hashlib.sha256(pathlib.Path(engine).read_bytes()).hexdigest()[:16],
+           "sha256": sha,
            "commit": commit if name.startswith("hemorook") else None, "games": games}
     with open(RESULTS, "a") as f:
         f.write(json.dumps(row) + "\n")
