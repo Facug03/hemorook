@@ -14,12 +14,8 @@ engine:
     resign_enabled: false
     offer_draw_enabled: true
   online_moves:
-    online_egtb:         # perfect play with 7 pieces or fewer, from Lichess's own tablebase
-      enabled: true
-      min_time: 20
-      max_pieces: 7
-      source: "lichess"
-      move_quality: "best"
+    online_egtb:         # no outside help: the bot plays every endgame with its own engine
+      enabled: false
 move_overhead: 1000
 quit_after_all_games_finish: true   # a stop or an update never abandons a game
 challenge:
