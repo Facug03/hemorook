@@ -2,7 +2,7 @@
 /// Accumulators live in the worker, one per ply, and are brought up to date only when needed.
 namespace hemorook
 
-pub const HL: u64 = 256
+pub const HL: u64 = 512
 priv const QA: i64 = 255
 priv const QB: i64 = 64
 priv const SCALE: i64 = 400

@@ -2,7 +2,8 @@
 title: Double the hidden layer to 512
 date: 2026-12-27
 area: evaluation
-status: open
+status: kept
+evidence: net-512
 ---
 
 ## Why
@@ -15,8 +16,8 @@ Same data and same number of steps, with 512 units per side instead of 256. It s
 
 ## Result
 
-Training.
+The larger network wins. Its validation error is lower, and that outweighs searching about 18% fewer positions per second.
 
 ## What next
 
-The match decides whether the better judgement pays for the lost speed.
+A still larger layer costs more speed for a gain that is likely smaller. Try it after profiling the evaluation, or with a network whose input depends on where the king stands.
