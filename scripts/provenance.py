@@ -98,7 +98,7 @@ def experiment(log, args):
         found = re.findall(pattern, text)
         return found[-1] if found else None
 
-    head = last(r"Results of (\S+) vs (\S+) \((\S+), (\d+)t, (\d+)MB, (\S+)\)")
+    head = last(r"Results of (\S+) vs (\S+) \(([^,]+), (\d+)t, (\d+)MB, (\S+)\)")
     if head:  # fastchess
         w, l, d = map(int, last(r"Wins: (\d+), Losses: (\d+), Draws: (\d+)"))
         gain, margin = map(float, last(r"(?m)^Elo: (\S+) \+/- ([\d.]+)"))

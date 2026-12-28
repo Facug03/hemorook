@@ -172,7 +172,8 @@ pub fn read_experiments(rows: Vec<str>) -> Vec<Experiment> fails { std.json.Bad 
             let elo = std.f64.round(c.field("elo")?.as_f64()?).to_i64()
             let margin = std.f64.round(c.field("margin")?.as_f64()?).to_i64()
             s.push("<b>${signed(elo)} ± $margin Elo</b> <span>${capital(verdict)}</span> <span>$score")
-            terms = "${escape(c.field("tc")?.as_str()?)} seconds"
+            let tc = escape(c.field("tc")?.as_str()?)
+            terms = if tc.ends_with("nodes") { "${tc[0..tc.len() - 6].clone()} positions a move" } else { "$tc seconds" }
             if c.opt_field("bounds")? is .Some(bounds) {
                 let lo = bounds.index(0)?.as_f64()?
                 let hi = bounds.index(1)?.as_f64()?
