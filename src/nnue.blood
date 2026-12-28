@@ -108,25 +108,31 @@ priv fn add_feature(mut acc: [i16], at: u64, w: [i16], r: u64) {
     }
 }
 
-/// dst = src - a + b, the shape of every quiet move.
-@inline @overflow(wrap)
-priv fn step2(mut acc: [i16], src: u64, dst: u64, w: [i16], a: u64, b: u64) {
+/// The accumulator at `d` becomes the one at the start of `acc`, minus row `a`, plus row `b`: every quiet
+/// move. Taking slices of a fixed length first lets the compiler check bounds once, not in the loop.
+@inline(always) @overflow(wrap)
+priv fn step2(mut acc: [i16], d: u64, w: [i16], a: u64, b: u64) {
+    let wa = w[a..a + HL]
+    let wb = w[b..b + HL]
     let i: u64 = 0
     while i < HL {
-        let x = std.simd.i16x16.load_slice(acc, src + i) - std.simd.i16x16.load_slice(w, a + i)
-            + std.simd.i16x16.load_slice(w, b + i)
-        x.store_slice(mut acc, dst + i)
+        let x = std.simd.i16x16.load_slice(acc, i) - std.simd.i16x16.load_slice(wa, i) + std.simd.i16x16.load_slice(wb, i)
+        x.store_slice(mut acc, d + i)
         i += 16
     }
 }
 
-@inline @overflow(wrap)
-priv fn step3(mut acc: [i16], src: u64, dst: u64, w: [i16], a: u64, b: u64, c: u64) {
+/// The same, minus row `c`: every capture.
+@inline(always) @overflow(wrap)
+priv fn step3(mut acc: [i16], d: u64, w: [i16], a: u64, b: u64, c: u64) {
+    let wa = w[a..a + HL]
+    let wb = w[b..b + HL]
+    let wc = w[c..c + HL]
     let i: u64 = 0
     while i < HL {
-        let x = std.simd.i16x16.load_slice(acc, src + i) - std.simd.i16x16.load_slice(w, a + i)
-            + std.simd.i16x16.load_slice(w, b + i) - std.simd.i16x16.load_slice(w, c + i)
-        x.store_slice(mut acc, dst + i)
+        let x = std.simd.i16x16.load_slice(acc, i) - std.simd.i16x16.load_slice(wa, i)
+            + std.simd.i16x16.load_slice(wb, i) - std.simd.i16x16.load_slice(wc, i)
+        x.store_slice(mut acc, d + i)
         i += 16
     }
 }
@@ -171,14 +177,14 @@ priv fn advance(net: Net, p: Pos, q: Pos, m: u64, mut acc: [i16], ply: u64) {
             let _ = std.slice.copy_within(mut acc, dst, src, HL)
         } else if is_capture(m) {
             let cs = if m_flag(m) == F_EP { to ^ 8 } else { to }
-            step3(mut acc, src, dst, net.ft, row(pc, from, c, v), row(np, to, c, v), row(p.at(cs), cs, c, v))
+            step3(mut acc[src..src + 3 * HL], 2 * HL, net.ft, row(pc, from, c, v), row(np, to, c, v), row(p.at(cs), cs, c, v))
         } else {
-            step2(mut acc, src, dst, net.ft, row(pc, from, c, v), row(np, to, c, v))
+            step2(mut acc[src..src + 3 * HL], 2 * HL, net.ft, row(pc, from, c, v), row(np, to, c, v))
             if m_flag(m) == F_CASTLE {
                 let rk = p.stm * 6 + ROOK
                 let a = if to > from { to + 1 } else { to - 2 }
                 let b = if to > from { to - 1 } else { to + 1 }
-                step2(mut acc, dst, dst, net.ft, row(rk, a, c, v), row(rk, b, c, v))
+                step2(mut acc[dst..dst + HL], 0, net.ft, row(rk, a, c, v), row(rk, b, c, v))
             }
         }
     }
@@ -189,11 +195,13 @@ priv fn half_sum(acc: [i16], at: u64, w: [i16], r: u64) -> i64 {
     let zero = std.simd.i16x16.splat(0)
     let top = std.simd.i16x16.splat(255)
     let sum = std.simd.i32x8.splat(0)
+    let half = acc[at..at + HL]
+    let ww = w[r..r + HL]
     let i: u64 = 0
     while i < HL {
-        let a = std.simd.i16x16.min(std.simd.i16x16.max(std.simd.i16x16.load_slice(acc, at + i), zero), top)
+        let a = std.simd.i16x16.min(std.simd.i16x16.max(std.simd.i16x16.load_slice(half, i), zero), top)
         // |w| <= 127, so a * w fits in 16 bits; madd by a then squares it.
-        sum = sum + std.simd.i16x16.madd(a * std.simd.i16x16.load_slice(w, r + i), a)
+        sum = sum + std.simd.i16x16.madd(a * std.simd.i16x16.load_slice(ww, i), a)
         i += 16
     }
     std.simd.i32x8.reduce_add(sum).to_i64()

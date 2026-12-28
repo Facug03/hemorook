@@ -16,6 +16,6 @@ What would change this: small extra layers after the first, a faster evaluation,
 
 ## speed: improving
 
-No systematic profiling yet, and the profile-guided build has not been tried.
+The first profile led to a clear speedup in the network update. A build with a recorded profile gave little and was dropped.
 
 What would change this: a new compiler release.
