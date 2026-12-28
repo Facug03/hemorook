@@ -3,6 +3,7 @@ title: Mirror the board by the king
 date: 2026-12-27
 area: evaluation
 status: kept
+commits: 2a65669
 evidence: net-mirror
 ---
 
