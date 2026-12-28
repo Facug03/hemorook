@@ -30,5 +30,5 @@ whenever `../src` changes, and at least the page whenever `../provenance` does.
 
 `scripts/provenance.py gauntlet "hemorook X" BINARY` adds a row to `provenance/results.jsonl`. With two or more
 rows whose name starts with `hemorook`, at the same time control and against the same Stockfish, the page draws a
-rating per version. The rating is fitted to all the games of the gauntlet, with a 95% interval that treats draws
+rating per version. The rating is fitted to the games against the numbered levels, with a 95% interval that treats draws
 as coin flips, so it is slightly wide. Run it once per release on an idle machine.

@@ -314,7 +314,7 @@ priv fn progress_html(rows: Vec<str>) -> str fails { std.json.Bad } {
     }
     lo = std.f64.floor(lo / 100.0) * 100.0
     hi = std.f64.ceil(hi / 100.0) * 100.0
-    let s = "<table class=\"progress\"><caption>Rating by version <small>Fitted to all the games of each gauntlet, ${escape(same)}. "
+    let s = "<table class=\"progress\"><caption>Rating by version <small>Fitted to the games against the numbered levels only, ${escape(same)}. "
     s.push("The bar is the 95% interval. The scale is Stockfish's own for limited strength, not a Lichess or FIDE rating.</small></caption>\n")
     s.push("<thead><tr><th scope=\"col\">Version</th><th scope=\"col\"><span><i>${lo.to_i64()}</i><i>${hi.to_i64()}</i></span></th>")
     s.push("<th scope=\"col\">Rating</th></tr></thead><tbody>\n")
