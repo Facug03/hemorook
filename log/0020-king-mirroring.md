@@ -2,7 +2,8 @@
 title: Mirror the board by the king
 date: 2026-12-27
 area: evaluation
-status: open
+status: kept
+evidence: net-mirror
 ---
 
 ## Why
@@ -17,8 +18,8 @@ A check against an independent calculation caught the trainer ignoring those zon
 
 ## Result
 
-Training.
+The mirrored network wins, by a small margin. Its validation error is lower and it runs at the same speed, so the gain costs nothing.
 
 ## What next
 
-If it wins, try four zones. They need a larger network, so a larger download on the site.
+Try four king zones, with separate weights for each. They need a larger network, so a larger download on the site.

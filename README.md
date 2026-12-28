@@ -45,7 +45,7 @@ Then add `build/hemorook` as a UCI engine in Cute Chess, En Croissant, Banksia o
 |---|---|---|
 | **Bones** | `bitboard` `position` `movegen` | Magic bitboards and legal move generation, checked against known move counts |
 | **Heart** | `search` `see` | Principal variation search with iterative deepening, pruning, reductions and extensions |
-| **Blood** | `nnue` `net_data` | A (768 → 512) × 2 → 1 network with 8 output buckets, updated move by move |
+| **Blood** | `nnue` `net_data` | A (768 → 512) × 2 → 1 network with 8 output buckets, mirrored by the king, updated move by move |
 | **Memory** | `tt` | A transposition table shared by every thread (Lazy SMP) |
 | **Voice** | `uci` | The UCI protocol and the clock |
 | **Marrow** | `train` `prep` | Turns Lichess evaluations into training data, and data into a network |

@@ -1,9 +1,10 @@
-/// Trains the evaluation network on the CPU. The inputs are sparse (at most 32 of 768 features),
+/// Trains the evaluation network on the CPU. The inputs are sparse (at most 32 features a side),
 /// so touching only the live rows beats a GPU matrix product on small machines.
 ///
-///   train DATA OUT.net HL STEPS LR [CHECKPOINT]
+///   train DATA OUT.net HL STEPS LR ZONES [CHECKPOINT]
 ///
-/// Network: (768 -> HL) x 2 perspectives, squared clipped ReLU, 8 output buckets by piece count.
+/// Network: (768 x ZONES -> HL) x 2 perspectives, squared clipped ReLU, 8 output buckets by piece
+/// count. Each side sees the board mirrored so that its king is on files a to d; `hemorook.zone` picks its weights.
 namespace hemorook.train
 
 priv const QA: f32 = 255.0
@@ -13,8 +14,8 @@ priv const BATCH: u64 = 16384
 priv const CHUNK: u64 = 128
 priv const THREADS: u64 = 8
 
-/// ft [768][HL] | ft bias [HL] | output [8][2 HL] | output bias [8], padded to a multiple of 8.
-priv fn param_count(hl: u64) -> u64 { 769 * hl + 16 * hl + 8 }
+/// ft [ZONES][768][HL] | ft bias [HL] | output [8][2 HL] | output bias [8], padded to a multiple of 8.
+priv fn param_count(hl: u64, kb: u64) -> u64 { (768 * kb + 17) * hl + 8 }
 
 priv struct Grad {
     g: Vec<f32>
@@ -25,9 +26,9 @@ priv struct Grad {
     loss: f64
 }
 
-priv fn Grad.new(hl: u64) -> Grad {
+priv fn Grad.new(hl: u64, kb: u64) -> Grad {
     Grad {
-        g: Vec.filled(param_count(hl), 0.0), us: Vec.filled(hl, 0.0), them: Vec.filled(hl, 0.0),
+        g: Vec.filled(param_count(hl, kb), 0.0), us: Vec.filled(hl, 0.0), them: Vec.filled(hl, 0.0),
         dus: Vec.filled(hl, 0.0), dthem: Vec.filled(hl, 0.0), loss: 0.0
     }
 }
@@ -95,7 +96,7 @@ priv fn read_u64(b: [u8], at: u64) -> u64 {
 }
 
 @inline @overflow(wrap)
-priv fn position(p: [f32], b: [u8], at: u64, hl: u64, mut w: Grad, learn: bool) {
+priv fn position(p: [f32], b: [u8], at: u64, hl: u64, kb: u64, mut w: Grad, learn: bool) {
     let occ = read_u64(b, at)
     let lo = read_u64(b, at + 8)
     let hi = read_u64(b, at + 16)
@@ -103,18 +104,32 @@ priv fn position(p: [f32], b: [u8], at: u64, hl: u64, mut w: Grad, learn: bool) 
     let feats: [u64; 64] = [0; 64]
     let n: u64 = 0
     let occ2 = occ
-    let fb = 768 * hl
+    let fb = 768 * kb * hl
     for i in 0..hl {
         w.us[i] = p[fb + i]
         w.them[i] = p[fb + i]
     }
+    // Where the kings are decides how each side sees every piece.
+    let kings: [u64; 2] = [0, 0]
+    let scan = occ
+    let j: u64 = 0
+    while scan != 0 && j < 32 {
+        let pc = (if j < 16 { lo >> (j * 4) } else { hi >> ((j - 16) * 4) }) & 15
+        if pc == 5 { kings[0] = scan.trailing_zeros() } else if pc == 11 { kings[1] = scan.trailing_zeros() ^ 56 }
+        scan &= scan - 1
+        j += 1
+    }
+    let m0: u64 = if kings[0] & 4 != 0 { 7 } else { 0 }
+    let m1: u64 = if kings[1] & 4 != 0 { 7 } else { 0 }
+    let z0 = hemorook.zone(kings[0] ^ m0, kb) * 768
+    let z1 = hemorook.zone(kings[1] ^ m1, kb) * 768
     while occ2 != 0 && n < 32 {
         let s = occ2.trailing_zeros()
         occ2 &= occ2 - 1
         let pc = (if n < 16 { lo >> (n * 4) } else { hi >> ((n - 16) * 4) }) & 15
         if pc > 11 { return }
-        let a = pc * 64 + s
-        let c = (if pc >= 6 { pc - 6 } else { pc + 6 }) * 64 + (s ^ 56)
+        let a = z0 + pc * 64 + (s ^ m0)
+        let c = z1 + (if pc >= 6 { pc - 6 } else { pc + 6 }) * 64 + (s ^ 56 ^ m1)
         feats[n] = a
         feats[n + 32] = c
         add_row(mut w.us, p, a * hl)
@@ -122,8 +137,8 @@ priv fn position(p: [f32], b: [u8], at: u64, hl: u64, mut w: Grad, learn: bool) 
         n += 1
     }
     let bucket = (n - 2) / 4
-    let row = 769 * hl + bucket * 2 * hl
-    let ob = 785 * hl + bucket
+    let row = fb + hl + bucket * 2 * hl
+    let ob = fb + 17 * hl + bucket
     let o = half_out(w.us, p, row) + half_out(w.them, p, row + hl) + p[ob]
     let y = 1.0 / (1.0 + std.f32.exp(0.0 - o))
     let t = 1.0 / (1.0 + std.f32.exp(0.0 - cp.to_f32() / SCALE))
@@ -186,12 +201,12 @@ priv fn sum_into(mut a: [f32], mut b: [f32]) {
     }
 }
 
-priv fn run_batch(p: [f32], data: [u8], hl: u64, ws: Vec<Mutex<Grad>>, starts: Vec<u64>, learn: bool) needs { std.tasks.Tasks } {
+priv fn run_batch(p: [f32], data: [u8], hl: u64, kb: u64, ws: Vec<Mutex<Grad>>, starts: Vec<u64>, learn: bool) needs { std.tasks.Tasks } {
     let per = starts.len() / THREADS
     std.tasks.for_n_unordered(THREADS, THREADS, { t =>
         ws[t].with { mut w =>
             for c in t * per..(t + 1) * per {
-                for k in 0..CHUNK { position(p, data, (starts[c] + k) * 32, hl, mut w, learn) }
+                for k in 0..CHUNK { position(p, data, (starts[c] + k) * 32, hl, kb, mut w, learn) }
             }
         }
     })
@@ -202,16 +217,17 @@ priv fn quant(x: f32, s: f32) -> i64 {
     (if v < 0.0 { v - 0.5 } else { v + 0.5 }).to_i64()
 }
 
-/// Header "HEMO", version, HL; then i16 weights, and i32 output biases, all little-endian.
+/// Header "HEMO", version 2 and zones, HL; then i16 weights, and i32 output biases, all little-endian.
 @overflow(wrap)
-priv fn export(p: [f32], hl: u64) -> Vec<u8> {
-    let b = std.bytes.Bytes.with_capacity(param_count(hl) * 2 + 64)
+priv fn export(p: [f32], hl: u64, kb: u64) -> Vec<u8> {
+    let b = std.bytes.Bytes.with_capacity(param_count(hl, kb) * 2 + 64)
     b.push_str("HEMO")
-    b.push_u32_le(1)
+    b.push_u32_le((2 | (kb << 8)).to_u32())
+    let fb = 768 * kb * hl
     b.push_u32_le(hl.to_u32())
-    for i in 0..769 * hl { b.push_u16_le(quant(p[i], QA).to_u16()) }
-    for i in 769 * hl..785 * hl { b.push_u16_le(quant(p[i], QB).to_u16()) }
-    for i in 0u64..8 { b.push_u32_le(quant(p[785 * hl + i], QA * QB).to_u32()) }
+    for i in 0..fb + hl { b.push_u16_le(quant(p[i], QA).to_u16()) }
+    for i in fb + hl..fb + 17 * hl { b.push_u16_le(quant(p[i], QB).to_u16()) }
+    for i in 0u64..8 { b.push_u32_le(quant(p[fb + 17 * hl + i], QA * QB).to_u32()) }
     std.bytes.Bytes.into_vec(move b)
 }
 
@@ -223,8 +239,8 @@ priv fn save_raw(p: [f32]) -> Vec<u8> {
 
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
     let a = std.os.args()
-    if a.len() < 5 {
-        std.sys.Stdio.eprintln("usage: train DATA OUT.net HL STEPS LR [CHECKPOINT]")
+    if a.len() < 6 {
+        std.sys.Stdio.eprintln("usage: train DATA OUT.net HL STEPS LR ZONES [CHECKPOINT]")
         return 2
     }
     let map = std.sys.Fs.mmap_ro_os(std.path.OsPath.from_str(a[0]))?
@@ -237,25 +253,27 @@ priv fn train(data: [u8], a: Vec<str>) -> bool needs { std.sys.Stdio, std.sys.Fs
     let hl = std.num.parse_u64(a[2]) ?? 256
     let steps = std.num.parse_u64(a[3]) ?? 1000
     let lr0 = (std.num.parse_f64(a[4]) ?? 0.001).to_f32()
+    let kb = std.num.parse_u64(a[5]) ?? 1
     let total = data.len() / 32
-    let n = param_count(hl)
+    let n = param_count(hl, kb)
+    let fb = 768 * kb * hl
     let p: Vec<f32> = Vec.filled(n, 0.0)
     let m: Vec<f32> = Vec.filled(n, 0.0)
     let v: Vec<f32> = Vec.filled(n, 0.0)
     let seed: u64 = 20261227
-    for i in 0..785 * hl {
+    for i in 0..fb + 17 * hl {
         let u = ((rnd(mut seed) >> 40).to_f32() / 16777216.0) * 2.0 - 1.0
-        p[i] = if i < 768 * hl { u * 0.08 } else if i < 769 * hl { 0.0 } else { u * 0.05 }
+        p[i] = if i < fb { u * 0.08 } else if i < fb + hl { 0.0 } else { u * 0.05 }
     }
-    if a.len() > 5 && std.sys.Fs.exists(a[5])? {
-        let old = std.sys.Fs.read(a[5])?
+    if a.len() > 6 && std.sys.Fs.exists(a[6])? {
+        let old = std.sys.Fs.read(a[6])?
         for i in 0..n {
             let q = i * 4
             p[i] = std.f32.from_bits(old[q].to_u32() | (old[q + 1].to_u32() << 8) | (old[q + 2].to_u32() << 16) | (old[q + 3].to_u32() << 24))
         }
     }
     let ws: Vec<Mutex<Grad>> = Vec.new_linear<Mutex<Grad>>()
-    for _i in 0..THREADS { ws.push_linear(Mutex.new(Grad.new(hl))) }
+    for _i in 0..THREADS { ws.push_linear(Mutex.new(Grad.new(hl, kb))) }
     let acc: Vec<f32> = Vec.filled(n, 0.0)
     // The last positions are held out for validation.
     let held: u64 = 262144
@@ -266,7 +284,7 @@ priv fn train(data: [u8], a: Vec<str>) -> bool needs { std.sys.Stdio, std.sys.Fs
     for s in 1u64..=steps {
         let starts: Vec<u64> = Vec.with_capacity(BATCH / CHUNK)
         for _i in 0..BATCH / CHUNK { starts.push(rnd(mut seed) % span) }
-        run_batch(p, data, hl, ws, starts, true)
+        run_batch(p, data, hl, kb, ws, starts, true)
         std.slice.fill(mut acc, 0.0)
         for t in 0..THREADS { ws[t].with { mut w => sum_into(mut acc, mut w.g) } }
         for t in 0..THREADS { run += ws[t].with { mut w => { let l = w.loss; w.loss = 0.0; l } } }
@@ -280,7 +298,7 @@ priv fn train(data: [u8], a: Vec<str>) -> bool needs { std.sys.Stdio, std.sys.Fs
         if s % 1000 == 0 || s == steps {
             let vs: Vec<u64> = []
             for i in 0..held / CHUNK { vs.push(total - held + i * CHUNK) }
-            run_batch(p, data, hl, ws, vs, false)
+            run_batch(p, data, hl, kb, ws, vs, false)
             let vl: f64 = 0.0
             for t in 0..THREADS { vl += ws[t].with { mut w => { let l = w.loss; w.loss = 0.0; l } } }
             let since = if s % 1000 == 0 { 1000 } else { s % 1000 }
@@ -289,7 +307,7 @@ priv fn train(data: [u8], a: Vec<str>) -> bool needs { std.sys.Stdio, std.sys.Fs
             let rate = s * BATCH * 1000 / ((std.perf.now_ns() - t0) / 1000)
             std.sys.Stdio.eprintln("step $s train $us val $uv (1e-6)  ${rate}k pos/s")
             run = 0.0
-            std.sys.Fs.write(a[1], export(p, hl)) ?? ()
+            std.sys.Fs.write(a[1], export(p, hl, kb)) ?? ()
             std.sys.Fs.write("${a[1]}.ckpt", save_raw(p)) ?? ()
         }
     }

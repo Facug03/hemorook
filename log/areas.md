@@ -10,9 +10,9 @@ What would change this: a new network, a faster engine, or longer time controls.
 
 ## evaluation: improving
 
-More data made the engine much stronger. Doubling the layer helped again, by less.
+More data made the engine much stronger. Doubling the layer helped again, by less, and mirroring the board by the king added a little more.
 
-What would change this: inputs that depend on the king, a faster evaluation, or different data.
+What would change this: separate weights for each king zone, a faster evaluation, or different data.
 
 ## speed: improving
 
