@@ -19,13 +19,22 @@ engine:
 move_overhead: 1000
 quit_after_all_games_finish: true   # a stop or an update never abandons a game
 challenge:
-  concurrency: 1
+  concurrency: 1         # each extra game would take threads away from the others
+  preference: human      # when several are waiting, people go first
   accept_bot: true
   max_increment: 30
   max_base: 1800
   variants: [standard]
   time_controls: [bullet, blitz, rapid, classical]
-  modes: [casual]        # add "rated" after a few clean casual games
+  modes: [casual, rated]
+matchmaking:             # when idle, look for other bots; one time control, so its rating settles sooner
+  allow_matchmaking: true
+  challenge_timeout: 5   # minutes without a game: a gap for people to get in
+  challenge_variant: standard
+  challenge_initial_time: [180]
+  challenge_increment: [2]
+  challenge_mode: rated
+  challenge_filter: coarse
 greeting:
   hello: "Hi {opponent}, I'm {me}: a chess engine written in Blood. https://github.com/Facug03/hemorook"
   goodbye: "Good game!"
