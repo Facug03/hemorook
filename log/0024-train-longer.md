@@ -3,6 +3,7 @@ title: Train the same network three times longer
 date: 2026-12-28
 area: evaluation
 status: kept
+commits: 4e9da68
 evidence: net-long
 ---
 
