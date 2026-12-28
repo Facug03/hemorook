@@ -2,7 +2,8 @@
 """Who built this, with what, and how good it came out.
 
   provenance.py session TRANSCRIPT.jsonl   record a Claude Code session (totals only, no content)
-  provenance.py gauntlet NAME ENGINE       play the fixed reference gauntlet and record the score
+  provenance.py gauntlet NAME ENGINE       play the fixed reference gauntlet and record the score;
+                                           COMMIT=HASH in the environment if ENGINE is not from HEAD
   provenance.py experiment LOG id=X area=search idea="..." [commit=HASH] [void="why it does not count"]
                                            record one match between two builds from the runner's output
   provenance.py report                     print both, plus lines per model from the commit trailers
@@ -30,7 +31,9 @@ EXPERIMENTS = ROOT / "provenance/experiments.jsonl"
 AREAS = ("search", "evaluation", "speed", "testing", "tooling", "site")
 TRAILER = re.compile(r"^Assisted-by: (.+?)(?:/(\S+))? \[(.+?)\]", re.M)
 # Reference opponents: never change these rows, add new ones, or old results stop comparing.
-REFS = [("sf-2200", 2200), ("sf-2600", 2600), ("sf-3000", 3000)]
+# Weaker levels lose every game and say nothing. "sfn" is Stockfish at full strength, held to N positions a move.
+LIMIT = "option.UCI_LimitStrength=true option.UCI_Elo="
+REFS = [("sf-3000", LIMIT + "3000"), ("sf-3190", LIMIT + "3190"), ("sfn-10000", "nodes=10000"), ("sfn-40000", "nodes=40000")]
 
 
 def rows(p):
@@ -132,20 +135,22 @@ def gauntlet(name, engine):
     if not sf:
         raise SystemExit("stockfish is not installed")
     ver = subprocess.run([sf], input="uci\nquit\n", text=True, capture_output=True).stdout.split("id name ")[1].split("\n")[0]
-    for ref, rating in REFS:
-        env = dict(os.environ, NAME_A="engine", NAME_B=ref, TC=tc,
-                   OPT_B=f"option.UCI_LimitStrength=true option.UCI_Elo={rating}")
+    for ref, options in REFS:
+        env = dict(os.environ, NAME_A="engine", NAME_B=ref, TC=tc, OPT_B=options)
         out = subprocess.run([ROOT / "scripts/match.sh", engine, sf, rounds], env=env, text=True, capture_output=True).stdout
-        w, l, d = map(int, re.findall(r"Score of engine vs \S+: (\d+) - (\d+) - (\d+)", out)[-1])
+        w, l, d = map(int, re.findall(r"Wins: (\d+), Losses: (\d+), Draws: (\d+)", out)[-1])
+        if late := len(re.findall(r"Finished game .*on time", out)):
+            print(f"{ref}: {late} games lost on time", flush=True)
         n = w + l + d
         s = (w + d / 2) / n
         err = 1.96 * math.sqrt(max((w * (1 - s) ** 2 + l * s ** 2 + d * (0.5 - s) ** 2) / n, 1e-9) / n)
         games[ref] = {"w": w, "l": l, "d": d, "elo_diff": round(elo(s)), "ci95": [round(elo(s - err)), round(elo(s + err))]}
         print(ref, games[ref], flush=True)
     git = lambda *a: subprocess.run(["git", "-C", str(ROOT), *a], text=True, capture_output=True).stdout.strip()
+    commit = os.environ.get("COMMIT") or git("rev-parse", "--short", "HEAD")
     row = {"date": datetime.date.today().isoformat(), "engine": name, "tc": tc, "reference": ver,
            "sha256": hashlib.sha256(pathlib.Path(engine).read_bytes()).hexdigest()[:16],
-           "commit": git("rev-parse", "--short", "HEAD") if name.startswith("hemorook") else None, "games": games}
+           "commit": commit if name.startswith("hemorook") else None, "games": games}
     with open(RESULTS, "a") as f:
         f.write(json.dumps(row) + "\n")
 

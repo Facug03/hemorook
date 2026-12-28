@@ -13,8 +13,8 @@ by its own trainer, also in Blood. It speaks UCI, so it runs in any chess progra
 Lichess.
 
 > [!NOTE]
-> No rating yet. Its strength has not been measured against known opponents, so there is no number here. When there is
-> one, it will come with the opponent, the time control and the margin of error.
+> No Lichess rating yet. For now its strength is measured against Stockfish 19, with the opponent, the time control and
+> the margin of error on [hemorook.com](https://hemorook.com/). Those levels are Stockfish's own scale.
 
 ## Draw first blood
 
@@ -45,7 +45,7 @@ Then add `build/hemorook` as a UCI engine in Cute Chess, En Croissant, Banksia o
 |---|---|---|
 | **Bones** | `bitboard` `position` `movegen` | Magic bitboards and legal move generation, checked against known move counts |
 | **Heart** | `search` `see` | Principal variation search with iterative deepening, pruning, reductions and extensions |
-| **Blood** | `nnue` `net_data` | A (768 → 256) × 2 → 1 network with 8 output buckets, updated move by move |
+| **Blood** | `nnue` `net_data` | A (768 → 512) × 2 → 1 network with 8 output buckets, updated move by move |
 | **Memory** | `tt` | A transposition table shared by every thread (Lazy SMP) |
 | **Voice** | `uci` | The UCI protocol and the clock |
 | **Marrow** | `train` `prep` | Turns Lichess evaluations into training data, and data into a network |

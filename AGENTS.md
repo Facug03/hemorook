@@ -32,7 +32,7 @@ Trailers say who; `scripts/provenance.py` says how much and how well:
 - `session TRANSCRIPT` stores the totals of a Claude Code session: model, harness version, effort, tokens, tool
   calls and failures, human prompts, active hours. Read from the transcript, never typed by hand. No prompt,
   path or output is copied.
-- `gauntlet NAME ENGINE` plays any UCI engine against fixed Stockfish levels, so engines from different models,
+- `gauntlet NAME ENGINE` plays any UCI engine against fixed Stockfish opponents, so engines from different models,
   harnesses or people share one ruler. Keep the machine idle, and compare rows only at the same TC.
 - `report` prints it all, with the website counted apart from the engine.
 

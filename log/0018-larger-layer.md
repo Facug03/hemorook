@@ -3,6 +3,7 @@ title: Double the hidden layer to 512
 date: 2026-12-27
 area: evaluation
 status: kept
+commits: a30e870
 evidence: net-512
 ---
 
