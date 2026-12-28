@@ -20,6 +20,7 @@ for port in $ports; do ufw allow "$port/tcp" comment ssh; done
 ufw default deny incoming
 ufw default allow outgoing
 ufw --force enable
+systemctl enable -q --now ufw unattended-upgrades   # some providers' images ship them switched off
 
 # SSH by key only.
 has_key() { grep -qsE '^[^#]*(ssh-|ecdsa-|sk-)' "$1/.ssh/authorized_keys"; }
