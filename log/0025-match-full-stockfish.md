@@ -15,8 +15,10 @@ Full Stockfish 19 joins the opponents that every version meets, 100 games on one
 
 ## Result
 
-Not played yet.
+The tuned version is the starting point. It loses clearly, but it draws many games and wins a few. The figures are on the strength page.
+
+The score is almost the same as against the limit of 40,000 positions, so at this speed that limit hardly matters.
 
 ## What next
 
-Play it with the current version for a starting point, then with every version that follows. Repeat it with more time per move, where Stockfish should gain the most.
+Play it with every version that follows. Repeat it with more time per move, where Stockfish should gain the most.

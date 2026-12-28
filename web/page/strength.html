@@ -33,7 +33,7 @@
 
 <header class="wide top split">
   <p class="brand"><a href="./"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M9 4h8v5h4V4h6v5h4V4h8v13l-5 5v13l4 5v4H33c0 2-1 2-1 3a1.5 1.5 0 0 1-3 0c0-1 0-2-1-3H10v-4l4-5V22l-5-5z"/></svg>Hemorook</a></p>
-  <div class="lead"><h1 class="plain">How strong is it?</h1><p>{{total}} games against Stockfish 19, one of the strongest chess engines, held back in four ways. Every mark below is one game. The most telling ones can be replayed.</p>
+  <div class="lead"><h1 class="plain">How strong is it?</h1><p>{{total}} games against Stockfish 19, one of the strongest chess engines: at lower levels, with a limit on what it may look at, and at full strength. Every mark below is one game. The most telling ones can be replayed.</p>
   <p class="links"><a href="./">Play the engine</a> <a href="log">Decision log</a> <a href="{{repo}}">Source code</a></p></div>
 </header>
 
@@ -94,7 +94,7 @@
   <dl class="parts">
     <div><dt>Up to 40,000 positions a move</dt><dd>Before a move, an engine plays out possible continuations and scores the positions it reaches. Here Stockfish is at full strength, but has to stop at that number. In games this fast its clock often stops it first, so the higher limit holds it back only on some moves.</dd></div>
     <div><dt>Stockfish at 3190</dt><dd>Stockfish can be told to play at a chosen level, and does it by picking weaker moves on purpose. 3190 is the highest level it offers.</dd></div>
-    <div><dt>Hemorook has only the clock</dt><dd>It may look at as many positions as its time allows, on one processor core. So this is not an even fight: it shows how much Stockfish has to be held back for a close match.</dd></div>
+    <div><dt>No limit but the clock</dt><dd>Full Stockfish and Hemorook with the same time, on one processor core each. This is the even fight, and the goal is to draw level. In the other matches only Stockfish is held back.</dd></div>
     <div><dt>Not the engine on your screen</dt><dd>These games were played by the native build. The one that runs in the browser is slower, and weaker at the same thinking time.</dd></div>
   </dl>
 </section>

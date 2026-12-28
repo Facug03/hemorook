@@ -3,6 +3,7 @@ title: Tune the search numbers by playing
 date: 2026-12-28
 area: search
 status: kept
+commits: 39141c2, b53b2eb
 evidence: tune-1
 ---
 
