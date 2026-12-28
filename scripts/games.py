@@ -17,7 +17,7 @@ import chess.pgn
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 # Weakest first. A new opponent in provenance.py needs its place here.
-STRENGTH = ["sf-3000", "sf-3190", "sfn-10000", "sfn-40000"]
+STRENGTH = ["sf-3000", "sf-3190", "sfn-10000", "sfn-40000", "sfn-none"]
 VALUE = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 0}
 MATE = 100000
 # Games that leave the opening book with a bigger edge than this, in centipawns, are not picked.
@@ -27,6 +27,8 @@ WHY = {chess.Termination.CHECKMATE: "mate", chess.Termination.STALEMATE: "stalem
 
 def opponent(key):
     level = key.split("-")[1]
+    if level == "none":
+        return "Full Stockfish, no limit but the clock"
     return f"Full Stockfish, up to {int(level):,} positions a move" if key[:3] == "sfn" else f"Stockfish at {level}"
 
 

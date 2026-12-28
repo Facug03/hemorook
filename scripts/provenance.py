@@ -31,9 +31,11 @@ EXPERIMENTS = ROOT / "provenance/experiments.jsonl"
 AREAS = ("search", "evaluation", "speed", "testing", "tooling", "site")
 TRAILER = re.compile(r"^Assisted-by: (.+?)(?:/(\S+))? \[(.+?)\]", re.M)
 # Reference opponents: never change these rows, add new ones, or old results stop comparing.
-# Weaker levels lose every game and say nothing. "sfn" is Stockfish at full strength, held to N positions a move.
+# Weaker levels lose every game and say nothing. "sfn" is Stockfish at full strength, held to N positions a move, or to
+# nothing but the clock.
 LIMIT = "option.UCI_LimitStrength=true option.UCI_Elo="
-REFS = [("sf-3000", LIMIT + "3000"), ("sf-3190", LIMIT + "3190"), ("sfn-10000", "nodes=10000"), ("sfn-40000", "nodes=40000")]
+REFS = [("sf-3000", LIMIT + "3000"), ("sf-3190", LIMIT + "3190"),
+        ("sfn-10000", "nodes=10000"), ("sfn-40000", "nodes=40000"), ("sfn-none", "")]
 
 
 def rows(p):

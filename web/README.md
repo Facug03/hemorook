@@ -30,7 +30,7 @@ whenever `../src` changes, and at least the page whenever `../provenance` does.
 
 After adopting a version, on an idle machine:
 
-    scripts/provenance.py gauntlet "hemorook, WHAT CHANGED" BINARY     # plays 400 games and records them
+    scripts/provenance.py gauntlet "hemorook, WHAT CHANGED" BINARY     # plays 500 games and records them
     train/.venv/bin/python scripts/games.py SHA256                     # picks the games to replay
 
 The first adds a row to `provenance/results.jsonl` and leaves the games in `results/`. The second checks that those games

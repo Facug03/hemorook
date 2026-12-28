@@ -364,6 +364,7 @@ priv fn version_row(v: Version, lo: f64, hi: f64) -> str {
 
 pub fn opponent(key: str) -> str {
     if key.starts_with("sf-") { "Stockfish at ${escape(key[3..key.len()].clone())}" }
+    else if key == "sfn-none" { "Full Stockfish, no limit but the clock" }
     else if key.starts_with("sfn-") { "Full Stockfish, up to ${group(std.num.parse_u64(key[4..key.len()].clone()) ?? 0)} positions a move" }
     else { escape(key) }
 }
@@ -419,6 +420,7 @@ test "a result row becomes a table" {
     let row = "{\"date\":\"2030-01-02\",\"engine\":\"x\",\"tc\":\"5+0.05\",\"reference\":\"SF\",\"sha256\":\"0\",\"commit\":null,\"games\":{\"sf-2200\":{\"w\":3,\"l\":1,\"d\":0,\"elo_diff\":191,\"ci95\":[-20,400]}}}"
     let html = results_html([row])?
     assert html.contains("Stockfish at 2200")
+    assert opponent("sfn-none") == "Full Stockfish, no limit but the clock"
     assert html.contains("<td>+191</td>")
     assert html.contains("−20 to +400")
 }
