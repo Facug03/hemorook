@@ -2,7 +2,8 @@
 title: Add two small layers at the end of the network
 date: 2026-12-28
 area: evaluation
-status: open
+status: rejected
+evidence: net-deep, net-deep-nodes
 ---
 
 ## Why
@@ -17,8 +18,14 @@ A test compares the trainer's gradients with slopes measured numerically, and an
 
 ## Result
 
-Training.
+It loses clearly. Its validation error is much lower, on the same positions and inside the engine too, but in games it is far weaker than the current network.
+
+A second match gave both the same number of positions per move. There the deeper network came out slightly ahead, within the margin. So it does not judge positions enough better to pay for its speed.
+
+The speed was hard won. The 32-byte dot product of Blood 0.0.25 is not inlined, and the first version searched three times fewer positions. The 16-byte one is inlined. Skipping inputs that are zero, and storing neurons that tend to be off together side by side, helped again. The best version still searches almost a third fewer positions than the current network on a desktop processor.
+
+This is the second network with a lower error that plays no better, after the one with king zones. A lower error on our data says little about strength by itself.
 
 ## What next
 
-Measure how much speed the new layers cost before the match. If they win, make them skip the inputs that are zero.
+Come back to small layers with more or different data, and check them at equal positions before working on speed. Data from our own games is the idea to try first.
