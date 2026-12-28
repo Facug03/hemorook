@@ -40,7 +40,7 @@ priv fn say(s: str) needs { std.sys.Stdio } {
 pub fn Env.new(mb: u64, threads: u64) -> Env fails { BadNet } {
     let nodes: Vec<Atomic<u64>> = Vec.zeroed_atomic_u64(threads)
     Env {
-        tb: Tables.new(), net: Net.embedded()?, tt: Tt.new(mb), lmr: build_lmr(),
+        tb: Tables.new(), net: Net.embedded()?, tt: Tt.new(mb), lmr: build_lmr(KNOB), knobs: start_knobs(),
         stop: Atomic.new(false), hold: Atomic.new(false), start: Atomic.new(0), nodes: move nodes, off: 0
     }
 }
@@ -300,6 +300,9 @@ pub fn uci_loop(move first: Vec<str>) needs { std.sys.Stdio, std.tasks.Tasks } {
             say("option name Ponder type check default false")
             say("option name Clear Hash type button")
             say("option name DevOff type spin default 0 min 0 max 65535")
+            if TUNING {
+                for i in 0..KNOBS { say("option name ${KNOB_NAMES[i]} type spin default ${KNOB[i]} min ${KNOB_LOW[i]} max ${KNOB_HIGH[i]}") }
+            }
             say("uciok")
         }
         else if cmd == "isready" { say("readyok") }
@@ -311,6 +314,10 @@ pub fn uci_loop(move first: Vec<str>) needs { std.sys.Stdio, std.tasks.Tasks } {
             if setoption(c, "Hash") is .Some(v) { e.tt = Tt.new(clampu(v, 1, 65536)) }
             if setoption(c, "Move Overhead") is .Some(v) { overhead = v }
             if setoption(c, "DevOff") is .Some(v) { e.off = v }
+            if TUNING {
+                for i in 0..KNOBS { if setoption(c, KNOB_NAMES[i]) is .Some(v) { e.knobs[i] = v.to_i64() } }
+                e.lmr = build_lmr(e.knobs)
+            }
             if setoption(c, "Threads") is .Some(v) {
                 threads = clampu(v, 1, 256)
                 drop_workers(move ws)
