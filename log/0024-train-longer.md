@@ -2,7 +2,8 @@
 title: Train the same network three times longer
 date: 2026-12-28
 area: evaluation
-status: open
+status: kept
+evidence: net-long
 ---
 
 ## Why
@@ -15,8 +16,12 @@ Same data and same mirrored network with 512 units, for 600,000 steps instead of
 
 ## Result
 
-Training.
+It wins by a small margin, at the same speed. Its validation error was still falling slowly at the end.
+
+Twelve games were lost on time, eight by the old version and four by the new one. That helps the new one by about a point of Elo, too little to change the verdict.
+
+The new network also exposed a fragile test: null move hid a mate in two for a while in a position where having to move is what loses. The test now switches null move off there.
 
 ## What next
 
-If it wins, train any later network this long before judging it. If not, the limit is the data or the shape of the network.
+Train any later network this long before judging it. Three times the training bought little, so the next step is a better shape: small extra layers at the end, which cost almost no speed.
