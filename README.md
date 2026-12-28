@@ -54,7 +54,7 @@ Then add `build/hemorook` as a UCI engine in Cute Chess, En Croissant, Banksia o
 ## What earns its blood
 
 Each technique was switched off and the engine played against itself, at 3 seconds plus 0.03 per move. The test stops
-when the evidence is clear, or after 800 games.
+when the evidence is clear, or after 800 games. These matches came before the search was tuned.
 
 | Technique | Elo gained | Games | Verdict |
 |---|--:|--:|---|

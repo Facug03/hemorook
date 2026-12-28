@@ -2,7 +2,8 @@
 title: Tune the search numbers by playing
 date: 2026-12-28
 area: search
-status: open
+status: kept
+evidence: tune-1
 ---
 
 ## Why
@@ -11,12 +12,14 @@ Most of the search is controlled by numbers that were set by hand at the start, 
 
 ## What we tried
 
-All 26 numbers now sit in one table. A tuning build lets a script move them all at once, play each nudge against its opposite, and drift towards what wins. The normal build is unchanged: it still searches exactly the same positions.
+All 26 numbers now sit in one table. A tuning build lets a script move them all at once, play each nudge against its opposite, and drift towards what wins. The run took 20,000 games of about a second per side. The values kept are the average of its last third, which is steadier than the final ones.
 
 ## Result
 
-Not run yet. It needs an idle machine for several hours.
+The tuned numbers win at three times the time used to tune them. The search now drops unlikely moves much sooner: it reaches the same depth in the bench after looking at a little over half as many positions.
+
+Seven games of the match were lost on time, four by the new version and three by the old one, in short bursts when the machine was busy. They favour neither side.
 
 ## What next
 
-Test the tuned numbers against the current ones like any other change, at a longer time control than the one used for tuning.
+Measure again which techniques earn their place, now that their numbers are tuned. Tune again after a new network, from these values.
