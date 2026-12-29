@@ -3,6 +3,7 @@ title: Learn from our own games
 date: 2026-12-29
 area: evaluation
 status: kept
+commits: 70008f9
 evidence: net-own
 ---
 
