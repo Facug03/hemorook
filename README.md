@@ -49,7 +49,7 @@ Then add `build/hemorook` as a UCI engine in Cute Chess, En Croissant, Banksia o
 | **Blood** | `nnue` `net_data` | A (768 → 512) × 2 → 1 network with 8 output buckets, mirrored by the king, updated move by move |
 | **Memory** | `tt` | A transposition table shared by every thread (Lazy SMP) |
 | **Voice** | `uci` | The UCI protocol and the clock |
-| **Marrow** | `train` `prep` | Turns Lichess evaluations into training data, and data into a network |
+| **Marrow** | `prep` `selfplay` `mix` `train` | Turns Lichess evaluations and games against itself into training data, and data into a network |
 
 ## What earns its blood
 
@@ -90,7 +90,7 @@ figures.
 ```sh
 blood test --release            # move counts, position keys, exchanges, network, search
 scripts/lint.sh                 # every static check
-scripts/get_tools.sh            # match runner and opening book (Apple silicon only)
+scripts/get_tools.sh            # match runner and opening book (Apple silicon, Linux x86-64)
 scripts/sprt.sh NEW OLD         # does the change gain strength?
 ```
 
@@ -105,8 +105,17 @@ blood build hemorook.train.main --opt 3 --lto thin -o build/train
 python3 -m venv train/.venv && train/.venv/bin/pip install numpy pyarrow
 train/.venv/bin/python train/fetch.py 0 19                  # first and last download
 cat train/data/evals_*.bin > train/data/all.bin
-build/train train/data/all.bin nets/new.net 512 200000 0.001 1 8   # units, steps, rate, king zones, threads
+build/train train/data/all.bin nets/new.net 512 600000 0.001 1 8   # units, steps, rate, king zones, threads
 python3 scripts/embed.py nets/new.net                       # then build the engine again
+```
+
+The current network also learned from the engine's own games. To add some, before training:
+
+```sh
+blood build hemorook.selfplay.main --opt 3 --lto thin -o build/selfplay
+blood build hemorook.mix.main --opt 3 --lto thin -o build/mix
+build/selfplay 1 5000 60 > train/data/self.bin              # seed, positions a move, minutes; one core
+build/mix 262144 train/data/all.bin train/data/self.bin > train/data/mixed.bin   # keeps that many for validation
 ```
 
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) explains how to change the engine and prove that the change helps.

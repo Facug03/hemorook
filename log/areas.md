@@ -10,12 +10,12 @@ What would change this: a new network, a faster engine, or longer time controls.
 
 ## evaluation: improving
 
-More data made the engine much stronger. Doubling the layer helped again, by less, and mirroring the board by the king added a little more. Separate weights for four king zones did not help. Training three times longer gave a small gain. Small extra layers judge positions about as well in games and cost too much speed.
+More data made the engine much stronger. Doubling the layer helped again, by less, and mirroring the board by the king added a little more. Separate weights for four king zones did not help. Training three times longer gave a small gain. Small extra layers judge positions about as well in games and cost too much speed. Adding positions from our own games to the training gave a clear gain without touching the network.
 
-What would change this: different data, such as our own games, or a faster evaluation.
+What would change this: more games played by the stronger network, or a faster evaluation.
 
 ## speed: improving
 
-The first profile led to a clear speedup in the network update. A build with a recorded profile gave little and was dropped.
+The first profile led to a clear speedup in the network update. A build with a recorded profile gave little and was dropped. Dropping skipped moves in one pass gave a little more.
 
 What would change this: a new compiler release.

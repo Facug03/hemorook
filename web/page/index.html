@@ -85,7 +85,7 @@
   <dl class="parts">
     <div><dt>Board</dt><dd>One 64-bit number per piece type and colour. Sliding pieces look up their moves in tables the engine builds when it starts.</dd></div>
     <div><dt>Search</dt><dd>It looks one move deeper at a time, spends its effort on the most promising line, and checks the alternatives with a cheaper test. Lines that look hopeless are cut short.</dd></div>
-    <div><dt>Evaluation</dt><dd>A small neural network scores each position from both sides of the board. Its training positions come from the open <a href="https://huggingface.co/datasets/Lichess/chess-position-evaluations">Lichess evaluation dataset</a>.</dd></div>
+    <div><dt>Evaluation</dt><dd>A small neural network scores each position from both sides of the board. Its training positions come from its own games and from the open <a href="https://huggingface.co/datasets/Lichess/chess-position-evaluations">Lichess evaluation dataset</a>.</dd></div>
     <div><dt>Two builds</dt><dd>The native engine speaks UCI and searches on several threads. The one on this page uses a single thread and a smaller table, so it is slower and weaker at the same thinking time.</dd></div>
   </dl>
 </section>
