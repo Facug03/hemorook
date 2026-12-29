@@ -3,7 +3,7 @@ title: Check the clock at real time controls
 date: 2026-12-27
 area: testing
 status: kept
-evidence: clock-30, clock-40
+evidence: clock-30, clock-40, clock-30-long
 ---
 
 ## Why
@@ -20,6 +20,8 @@ A clear gain, and neither side lost a game on time.
 
 Saving even more, a fortieth of what is left, lost clearly to the thirtieth. So the best value is near the one in use.
 
+A match at three times the time was stopped before it settled. It leans the same way, but by itself it proves nothing. The new rule stays because of the first match.
+
 ## What next
 
-A match of minutes to confirm it.
+The bot now reaches move 30 of its online games with more time than before, but still with less than most opponents. In the first nine losses after the change, most games slipped away slowly rather than through one bad move, so the next gain should come from judging positions better, not from the clock.
