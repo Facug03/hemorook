@@ -828,14 +828,18 @@ pub fn think(e: Env, mut w: Worker, lim: Limits) needs { std.sys.Stdio } {
         }
         let rd = d.to_i64()
         let s: i64 = 0
+        // The move that beat the window: searching it again wipes the line, and time can run out there.
+        let beat: u64 = 0
         loop {
             s = search(e, mut w, lim, lo, hi, imax(rd, 1), 0, false)
             if e.stop.load(.Relaxed) { break }
             if s <= lo {
+                beat = 0
                 hi = (lo + hi) / 2
                 lo = imax(s - delta, 0 - INF)
                 rd = d.to_i64()
             } else if s >= hi {
+                beat = w.pv[0].to_u64()
                 hi = imin(s + delta, INF)
                 if rd > d.to_i64() - 3 { rd -= 1 }
             } else { break }
@@ -846,6 +850,10 @@ pub fn think(e: Env, mut w: Worker, lim: Limits) needs { std.sys.Stdio } {
             }
         }
         if e.stop.load(.Relaxed) {
+            if w.pvn[0] == 0 && beat != 0 {
+                w.pv[0] = beat.to_u32()
+                w.pvn[0] = 1
+            }
             // A partial iteration still improves on the last one if it settled a first move.
             if w.pvn[0] > 0 && d > 1 && w.pv[0].to_u64() != w.best {
                 w.best = w.pv[0].to_u64()
