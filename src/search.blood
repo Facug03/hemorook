@@ -521,7 +521,12 @@ priv fn search(e: Env, mut w: Worker, lim: Limits, alpha0: i64, beta0: i64, dept
         if d == 0 { e.tt.store(key, 0, 0, raw, 0, B_NONE, was_pv) }
     }
     w.ss[ply].eval = ev
-    if !in_check && ply >= 2 { improving = ev > w.ss[ply - 2].eval }
+    if !in_check && ply >= 2 {
+        // In check there was no evaluation, so look one move further back.
+        let before = w.ss[ply - 2].eval
+        if before == 0 - INF && ply >= 4 { before = w.ss[ply - 4].eval }
+        improving = ev > before
+    }
     // A bounded table score is a better guess than the static evaluation.
     let guess = ev
     if d != 0 && !in_check && (tbd == B_EXACT || (tbd == B_LOWER && ts > ev) || (tbd == B_UPPER && ts < ev)) { guess = ts }
