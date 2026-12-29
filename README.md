@@ -9,11 +9,11 @@
 [![ci](https://github.com/Facug03/hemorook/actions/workflows/ci.yml/badge.svg)](https://github.com/Facug03/hemorook/actions/workflows/ci.yml)
 
 **Hemorook** is a chess engine written from scratch in [Blood](https://blood-lang.org/), with a neural network trained
-by its own trainer, also in Blood. It speaks UCI, so it runs in any chess program, and it is being prepared to play on
-Lichess.
+by its own trainer, also in Blood. It speaks UCI, so it runs in any chess program, and it plays on Lichess as
+[Hemorook](https://lichess.org/@/Hemorook).
 
 > [!NOTE]
-> No Lichess rating yet. For now its strength is measured against Stockfish 19, with the opponent, the time control and
+> Its Lichess rating is still settling. Its strength is measured against Stockfish 19, with the opponent, the time control and
 > the margin of error on [hemorook.com](https://hemorook.com/). Those levels are Stockfish's own scale.
 
 ## Draw first blood
@@ -109,6 +109,7 @@ build/train train/data/all.bin nets/new.net 512 200000 0.001 1 8   # units, step
 python3 scripts/embed.py nets/new.net                       # then build the engine again
 ```
 
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) explains how to change the engine and prove that the change helps.
 - [`deploy/`](deploy/README.md) runs the bot on Lichess from any Ubuntu server.
 - [`web/`](web/README.md) is the site: the same engine, compiled to WebAssembly.
 
