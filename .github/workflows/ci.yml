@@ -57,8 +57,15 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { path: src, persist-credentials: false }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: { merge-multiple: true }
       - run: sha256sum hemorook-*.tar.gz > SHA256SUMS
-      - run: gh release create "$GITHUB_REF_NAME" hemorook-*.tar.gz SHA256SUMS --generate-notes --repo "$GITHUB_REPOSITORY"
+      - name: Notes come from the changelog, which must have this version
+        run: |
+          awk -v tag="$GITHUB_REF_NAME" '/^## /{on = $2 == tag; next} on' src/CHANGELOG.md > notes.md
+          grep -q . notes.md
+          cat src/.github/release.md >> notes.md
+      - run: gh release create "$GITHUB_REF_NAME" hemorook-*.tar.gz SHA256SUMS --notes-file notes.md --repo "$GITHUB_REPOSITORY"
         env: { GH_TOKEN: "${{ github.token }}" }
