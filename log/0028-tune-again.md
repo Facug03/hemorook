@@ -2,7 +2,8 @@
 title: Tune the search numbers a second time
 date: 2026-12-28
 area: search
-status: open
+status: rejected
+evidence: tune-2
 ---
 
 ## Why
@@ -15,8 +16,10 @@ The same 26 numbers, from their current values, with wider ranges for the 19 tha
 
 ## Result
 
-Running.
+Too close to tell. After ten thousand games the new numbers are ahead by less than the margin, so the match was stopped and the old numbers stay.
+
+The first round took most of what there was to gain. The games of a tuning run are also very short, which may favour numbers that suit little time.
 
 ## What next
 
-Keep the new numbers only if they win a match at three times that time control.
+Tune again only after the network changes, and with fewer numbers at a time.
