@@ -1,0 +1,82 @@
+/// Shuffles training records from several files into one, on stdout.
+///
+///   mix HELD FILE... > OUT.bin
+///
+/// The last HELD records of the first file are not shuffled: they go at the very end, where `train`
+/// looks for its validation set. Positions of one game sit together in self-play files, and a batch
+/// taken from there would know only a few games.
+/// Every pass over the files keeps one record in PARTS, so memory stays near 1/PARTS of the total.
+namespace hemorook.mix
+
+priv const PARTS: u64 = 16
+
+/// splitmix64: sends each record to a part, whatever its place in the files.
+@inline @overflow(wrap)
+priv fn hash(n: u64) -> u64 {
+    let x = n * 0x9E3779B97F4A7C15
+    x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9
+    x = (x ^ (x >> 27)) * 0x94D049BB133111EB
+    x ^ (x >> 31)
+}
+
+priv fn gather(data: [u8], total: u64, from: u64, part: u64, mut to: std.bytes.Bytes) {
+    for i in 0..total {
+        if hash(from + i) % PARTS == part { to.push_bytes(data[i * 32..i * 32 + 32]) }
+    }
+}
+
+priv fn write_end(data: [u8], held: u64) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let cut = if data.len() > held * 32 { data.len() - held * 32 } else { 0 }
+    std.sys.Stdio.write_out(data[cut..])?
+    true
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
+    let a = std.os.args()
+    if a.len() < 2 {
+        std.sys.Stdio.eprintln("usage: mix HELD FILE... > OUT.bin")
+        return 2
+    }
+    let held = std.num.parse_u64(a[0]) ?? 0
+    let kept = std.bytes.Bytes.new()
+    let out = std.bytes.Bytes.with_capacity(4194304)
+    let count: u64 = 0
+    for part in 0..PARTS {
+        kept.clear()
+        let from: u64 = 0
+        for f in 1..a.len() {
+            let map = std.sys.Fs.mmap_ro_os(std.path.OsPath.from_str(a[f]))?
+            let n = map.view_of().len() / 32
+            if f == 1 { n = if n > held { n - held } else { 0 } }
+            gather(map.view_of(), n, from, part, mut kept)
+            from += n
+            map.close() ?? ()
+        }
+        let n = kept.len() / 32
+        let order: Vec<u32> = Vec.with_capacity(n)
+        for i in 0..n { order.push(i.to_u32()) }
+        let i = n
+        while i > 1 {
+            let j = hash(from + part * 4294967296 + i) % i
+            i -= 1
+            let t = order[i]
+            order[i] = order[j]
+            order[j] = t
+        }
+        for x in order {
+            let at = x.to_u64() * 32
+            out.push_bytes(kept.view_of()[at..at + 32])
+            if out.len() >= 4194304 {
+                std.sys.Stdio.write_out(out)?
+                out.clear()
+            }
+        }
+        count += n
+        std.sys.Stdio.eprintln("part ${part + 1} of $PARTS: $count records")
+    }
+    std.sys.Stdio.write_out(out)?
+    let map = std.sys.Fs.mmap_ro_os(std.path.OsPath.from_str(a[1]))?
+    let ok = write_end(map.view_of(), held) ?? false
+    map.close() ?? ()
+    if ok { 0 } else { 1 }
+}

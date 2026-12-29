@@ -192,7 +192,7 @@ priv fn run(mut x: Engine, depth: u64, nodes: u64) -> str needs { std.sys.Stdio 
     let _ = x.e.tt.age.fetch_add(1, .Relaxed)
     x.e.nodes[0].store(0, .Relaxed)
     load_root(mut x.w, x.g)
-    think(x.e, mut x.w, Limits { start: 0, soft: 0, hard: 0, depth: if depth == 0 && nodes == 0 { 1 } else { depth }, nodes, quiet: true })
+    think(x.e, mut x.w, Limits { soft: 0, hard: 0, depth: if depth == 0 && nodes == 0 { 1 } else { depth }, nodes, quiet: true })
     // A search cut off by its budget was still inside its last depth.
     let done = if x.e.stop.load(.Relaxed) { x.w.done_depth - 1 } else { x.w.done_depth }
     let s = "${move_str(x.w.best)}\n${score_str(x.w.score)}\n$done ${x.w.nodes}\n"

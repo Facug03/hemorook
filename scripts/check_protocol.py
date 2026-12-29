@@ -29,6 +29,9 @@ for th in (1, 4):
     e.send("position startpos"); e.send("go infinite"); time.sleep(0.4)
     e.send("isready"); assert e.until("readyok")[1] < 0.2
     e.send("stop"); assert e.until("bestmove")[1] < 0.2
+    e.send("go infinite"); e.send("debug on"); e.send("nonsense"); time.sleep(0.1)
+    e.send("stop"); assert e.until("bestmove")[1] < 0.2
+    e.send("go infinite"); time.sleep(0.1); e.send("position startpos"); assert e.until("bestmove")[1] < 0.2
     e.send("position startpos moves e2e4 e7e5"); e.send("go ponder wtime 3000 btime 3000")
     time.sleep(0.8); e.send("ponderhit"); assert e.until("bestmove")[1] < 1.5
     e.send("go wtime 60 btime 60"); assert e.until("bestmove")[1] < 0.06

@@ -18,6 +18,7 @@ pub const X_HISTP: u64 = 1024
 pub const X_RAZOR: u64 = 2048
 pub const X_PROBCUT: u64 = 4096
 pub const X_CAPH: u64 = 8192
+pub const X_ALL: u64 = 16383
 
 /// The numbers that decide what gets searched, and the range `scripts/tune.py` may try for each.
 /// Changing one needs a match, like any other change to the search.
@@ -96,7 +97,6 @@ priv fn knob(e: Env, i: u64) -> i64 { if TUNING { e.knobs[i] } else { KNOB[i] } 
 
 @derive(Copy)
 pub struct Limits {
-    pub start: u64
     pub soft: u64
     pub hard: u64
     pub depth: u64
@@ -371,6 +371,20 @@ priv fn pick(mut w: Worker, i: u64, end: u64) -> i64 {
     top
 }
 
+/// Takes the quiet moves out of `i..end` and returns the new end.
+@inline
+priv fn drop_quiets(mut w: Worker, i: u64, end: u64) -> u64 {
+    let n = i
+    for j in i..end {
+        let k = w.sc[j]
+        if is_noisy((k & 0xffff).to_u64()) {
+            w.sc[n] = k
+            n += 1
+        }
+    }
+    n
+}
+
 priv const GOOD_CAP: i64 = 100000000
 priv const TT_FIRST: i64 = 1000000000
 
@@ -524,7 +538,7 @@ priv fn search(e: Env, mut w: Worker, lim: Limits, alpha0: i64, beta0: i64, dept
             if s <= alpha { return s }
         }
         if off & X_NMP == 0 && depth >= 3 && guess >= beta && ev >= beta - 20 * depth + knob(e, K_NMP_MARGIN) && ply >= w.nmp_min
-            && beta > 0 - MATE_IN && (ply == 0 || w.ss[ply - 1].mv != 0) && w.ps[ply].has_pieces(w.ps[ply].stm) {
+            && beta > 0 - MATE_IN && w.ss[ply - 1].mv != 0 && w.ps[ply].has_pieces(w.ps[ply].stm) {
             let r = 4 + depth / 3 + imin((guess - beta) / knob(e, K_NMP_DIV), 3)
             w.ss[ply].mv = 0
             w.ss[ply].pc_to = PC_NONE
@@ -600,11 +614,17 @@ priv fn search(e: Env, mut w: Worker, lim: Limits, alpha0: i64, beta0: i64, dept
     let nc: u64 = 0
     let skip_quiets = false
     let scored = false
+    let dropped = false
     let i = base
     while i < end {
         if i == first && !scored {
             scored = true
             score_moves(e, mut w, ply, first, end, threats, killer)
+        }
+        if skip_quiets && !dropped {
+            dropped = true
+            end = drop_quiets(mut w, i, end)
+            continue
         }
         let k = if i < first { pack(TT_FIRST, tm) } else { pick(mut w, i, end) }
         let m = (k & 0xffff).to_u64()
@@ -617,7 +637,6 @@ priv fn search(e: Env, mut w: Worker, lim: Limits, alpha0: i64, beta0: i64, dept
         }
         i += 1
         if m == excluded { continue }
-        if skip_quiets && !noisy { continue }
         count += 1
         let hs: i64 = if noisy { w.caph[cap_at(w.ps[ply], m)].to_i64() }
             else if i <= first && m == tm { quiet_score(e, w, ply, m, threats) }

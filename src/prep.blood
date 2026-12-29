@@ -1,5 +1,6 @@
 /// Turns the Lichess evaluation dump (JSON lines on stdin) into 32-byte training records on
 /// stdout: `occupancy u64 | 32 piece nibbles | score i16 | result u8 | 5 zero bytes`, little-endian.
+/// The result is 0 when nobody knows it, as here, or 1 lost, 2 drawn, 3 won.
 /// The board is flipped so the side to move is always "white"; scores are from its point of view.
 namespace hemorook.prep
 

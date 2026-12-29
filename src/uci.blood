@@ -103,7 +103,7 @@ pub fn set_position(e: Env, mut g: Game, ws: Vec<str>) {
 }
 
 priv fn limits(g: Game, ws: Vec<str>, overhead: u64) -> Limits {
-    let lim = Limits { start: 0, soft: 0, hard: 0, depth: 0, nodes: 0, quiet: false }
+    let lim = Limits { soft: 0, hard: 0, depth: 0, nodes: 0, quiet: false }
     lim.depth = num_after(ws, "depth") ?? 0
     lim.nodes = num_after(ws, "nodes") ?? 0
     let ms: u64 = 1000000
@@ -168,6 +168,14 @@ priv fn wait_release(e: Env) needs { std.tasks.Tasks } {
     }
 }
 
+/// Commands that cannot run during a search.
+priv fn waits(s: str) -> bool {
+    for c in ["position", "go", "setoption", "ucinewgame", "uci", "bench"] {
+        if s == c || s.starts_with("$c ") { return true }
+    }
+    false
+}
+
 priv fn go(e: Env, ws: Vec<Mutex<Worker>>, g: Game, lim: Limits, hold: bool, mut inp: Input) -> Option<str> needs { std.sys.Stdio, std.tasks.Tasks } {
     e.stop.store(false, .Relaxed)
     e.hold.store(hold, .Relaxed)
@@ -192,10 +200,13 @@ priv fn go(e: Env, ws: Vec<Mutex<Worker>>, g: Game, lim: Limits, hold: bool, mut
                     pending = .Some("quit")
                     break
                 }
-                else if !s.is_empty() {
+                else if waits(s) {
+                    // It runs once this search ends, and an endless one has to be told.
+                    if e.hold.load(.Relaxed) { e.stop.store(true, .Relaxed) }
                     pending = .Some(s.clone())
                     break
                 }
+                // UCI: anything unknown is ignored, `debug on` included.
             } else {
                 // Piped input ended: let a bounded search finish, but don't hang on an endless one.
                 if hold { e.stop.store(true, .Relaxed) }
@@ -235,7 +246,7 @@ pub fn bench(e: Env, depth: u64) needs { std.sys.Stdio } {
         w.reset()
         e.tt.clear()
         load_root(mut w, g)
-        think(e, mut w, Limits { start: 0, soft: 0, hard: 0, depth, nodes: 0, quiet: true })
+        think(e, mut w, Limits { soft: 0, hard: 0, depth, nodes: 0, quiet: true })
         nodes += w.nodes
     }
     let ms = (std.perf.now_ns() - t0) / 1000000

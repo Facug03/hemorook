@@ -3,7 +3,7 @@
 ///   selfplay SEED NODES MINUTES > OUT.bin
 ///
 /// Each game starts with a few random moves, and every move gets the same small number of positions.
-/// Byte 26 of a record holds the result for the side to move: 0 lost, 1 drawn, 2 won.
+/// Byte 26 of a record holds the result for the side to move: 1 lost, 2 drawn, 3 won.
 /// One process uses one core: run several, with different seeds.
 namespace hemorook.selfplay
 
@@ -59,8 +59,9 @@ priv fn play(e: hemorook.Env, mut w: hemorook.Worker, mut g: hemorook.Game, node
         }
         if drawn(g) { return 1 }
         e.stop.store(false, .Relaxed)
+        let _ = e.tt.age.fetch_add(1, .Relaxed)
         hemorook.load_root(mut w, g)
-        hemorook.think(e, mut w, hemorook.Limits { start: 0, soft: 0, hard: 0, depth: 0, nodes, quiet: true })
+        hemorook.think(e, mut w, hemorook.Limits { soft: 0, hard: 0, depth: 0, nodes, quiet: true })
         let s = w.score
         if ply == 0 && (s > 300 || s < -300) { return 3 }
         let m = w.best
@@ -108,7 +109,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError
         results[r] += 1
         kept += seen.len()
         for x in seen {
-            hemorook.prep.write_record(mut out, x.pos, x.score, if x.pos.stm == hemorook.WHITE { r } else { 2 - r })
+            hemorook.prep.write_record(mut out, x.pos, x.score, if x.pos.stm == hemorook.WHITE { 1 + r } else { 3 - r })
         }
         if out.len() > 524288 {
             std.sys.Stdio.write_out(out)?
