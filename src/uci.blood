@@ -122,7 +122,7 @@ priv fn limits(g: Game, ws: Vec<str>, overhead: u64) -> Limits {
             base = left / (if mtg > 40 { 40 } else { mtg }) + inc * 3 / 4
             cap = left * 7 / 10
         } else {
-            base = left / 22 + inc * 3 / 4
+            base = left / 30 + inc * 3 / 4
             cap = left * 45 / 100
         }
         let hard = base * 4
