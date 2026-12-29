@@ -29,7 +29,7 @@ challenge:
   modes: [casual, rated]
 matchmaking:             # when idle, look for other bots; one time control, so its rating settles sooner
   allow_matchmaking: true
-  challenge_timeout: 1   # minutes without a game: a gap for people to get in
+  challenge_timeout: 2   # minutes without a game: a gap for people to get in
   challenge_variant: standard
   challenge_initial_time: [180]
   challenge_increment: [2]
