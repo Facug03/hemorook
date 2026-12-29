@@ -26,6 +26,7 @@ jobs:
       - run: blood test --release
       - run: blood build --opt 3 --lto thin -o build/hemorook
       - run: python3 -m pip install --break-system-packages -q chess==2.1.0 && python3 scripts/check_uci.py build/hemorook
+      - run: python3 scripts/check_protocol.py build/hemorook
       - name: The node count must match on every platform
         run: |
           ./build/hemorook bench | tee bench.out
