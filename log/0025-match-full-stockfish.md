@@ -21,6 +21,8 @@ The score is almost the same as against the limit of 40,000 positions, so at thi
 
 The next version, trained longer, scored clearly lower in its own 100 games. Both versions then played 300 more games each against full Stockfish, and came out level. The drop was chance: 100 games are too few to compare two versions here. The strength page keeps the first 100 of each, so no version gets to pick its best run.
 
+The version that learned from its own games drew close to half of its first 100 and lost about half. That is the best score so far, and better than the 300 games of the version before it. It is still one short run.
+
 ## What next
 
 Play it with every version that follows, and use more games before reading anything into a change. Repeat it with more time per move, where Stockfish should gain the most.
