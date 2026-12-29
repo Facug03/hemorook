@@ -3,7 +3,7 @@ title: Check the clock at real time controls
 date: 2026-12-27
 area: testing
 status: kept
-evidence: clock-30
+evidence: clock-30, clock-40
 ---
 
 ## Why
@@ -18,6 +18,8 @@ In its first online games the bot spent most of its clock in the opening: at thr
 
 A clear gain, and neither side lost a game on time.
 
+Saving even more, a fortieth of what is left, lost clearly to the thirtieth. So the best value is near the one in use.
+
 ## What next
 
-Try a fortieth, and then a match of minutes to confirm it.
+A match of minutes to confirm it.
