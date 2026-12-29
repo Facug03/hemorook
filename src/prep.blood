@@ -1,5 +1,5 @@
 /// Turns the Lichess evaluation dump (JSON lines on stdin) into 32-byte training records on
-/// stdout: `occupancy u64 | 32 piece nibbles | score i16 | 6 zero bytes`, little-endian.
+/// stdout: `occupancy u64 | 32 piece nibbles | score i16 | result u8 | 5 zero bytes`, little-endian.
 /// The board is flipped so the side to move is always "white"; scores are from its point of view.
 namespace hemorook.prep
 
@@ -58,8 +58,9 @@ priv fn best_eval(b: [u8], start: u64, end: u64) -> Best {
     best
 }
 
+/// `cp` is from white's side; `result` goes into byte 26 as it is.
 @overflow(wrap)
-priv fn write_record(mut out: std.bytes.Bytes, p: hemorook.Pos, cp: i64) {
+pub fn write_record(mut out: std.bytes.Bytes, p: hemorook.Pos, cp: i64, result: u64) {
     let flip: u64 = if p.stm == hemorook.BLACK { 56 } else { 0 }
     let occ = p.occ()
     if flip != 0 { occ = occ.swap_bytes() }
@@ -78,7 +79,7 @@ priv fn write_record(mut out: std.bytes.Bytes, p: hemorook.Pos, cp: i64) {
     out.push_u64_le(lo)
     out.push_u64_le(hi)
     let s = if flip != 0 { 0 - cp } else { cp }
-    out.push_u64_le(s.to_u64() & 0xffff)
+    out.push_u64_le((s.to_u64() & 0xffff) | (result << 16))
 }
 
 /// Keeps quiet, legal, undecided positions; true when a record was written.
@@ -97,7 +98,7 @@ priv fn convert(t: hemorook.Tables, b: [u8], start: u64, end: u64, mut out: std.
     let from = (b[best.mv] - 'a').to_u64() + (b[best.mv + 1] - '1').to_u64() * 8
     if p.at(from) == hemorook.EMPTY { return false }
     if p.co[(p.stm ^ 1) & 1] & hemorook.bit(to) != 0 { return false }
-    write_record(mut out, p, best.cp)
+    write_record(mut out, p, best.cp, 0)
     true
 }
 
