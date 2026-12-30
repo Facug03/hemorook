@@ -2,8 +2,8 @@
 title: Smaller scores as pieces leave the board
 date: 2026-12-29
 area: evaluation
-status: open
-evidence: scale-material
+status: kept
+evidence: scale-material, scale-material-2
 ---
 
 ## Why
@@ -16,8 +16,10 @@ The score is multiplied by a factor that falls with the knights, bishops, rooks 
 
 ## Result
 
-Undecided. It stayed slightly ahead, but the match was stopped before the test could tell: the network it was measured on had just been replaced.
+The first match, on the clock, stayed slightly ahead. It was stopped before the test could tell, because the network it was measured on had just been replaced.
+
+The second one used the 1,024-unit network and a fixed number of positions a move, which allows many more games. This time the test found a small gain. The change costs no measurable speed, so it should hold on the clock too, but no match on the clock has confirmed it with this network.
 
 ## What next
 
-Test it again on the new network, which already judges positions with few pieces much better and may not need it.
+Tune the numbers of the factor together with those of the search.

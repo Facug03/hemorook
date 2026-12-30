@@ -4,13 +4,13 @@
 
 ## search: improving
 
-Six techniques earn their place. Continuation and correction history look useful but did not finish their test, and six others show no clear gain. Those verdicts are from before the numbers of the search were tuned together, which gave a clear gain. A second round of tuning found nothing we could measure.
+Nine techniques earn their place, three more are slightly ahead without a verdict, and two look useless. Tuning the numbers of the search together gave a clear gain. A second round of tuning found nothing we could measure.
 
 What would change this: a new network, a faster engine, or longer time controls.
 
 ## evaluation: improving
 
-More data made the engine much stronger. Doubling the layer helped again, by less, and mirroring the board by the king added a little more. Separate weights for four king zones did not help. Training three times longer gave a small gain. Small extra layers judge positions about as well in games and cost too much speed. Adding positions from our own games to the training gave a clear gain without touching the network, and a second batch gave a smaller one. Doubling the layer once more gave a clear gain, even with the speed it costs. Doubling it yet again did not.
+More data made the engine much stronger. Doubling the layer helped again, by less, and mirroring the board by the king added a little more. Separate weights for four king zones did not help. Training three times longer gave a small gain. Small extra layers judge positions about as well in games and cost too much speed. Adding positions from our own games to the training gave a clear gain without touching the network, and a second batch gave a smaller one. Doubling the layer once more gave a clear gain, even with the speed it costs. Doubling it yet again did not. Shrinking the score as pieces leave the board gave a small one.
 
 What would change this: more of our own games, learning from how games end, or an evaluation fast enough to pay for a wider network.
 

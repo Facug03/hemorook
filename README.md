@@ -54,8 +54,9 @@ Then add `build/hemorook` as a UCI engine in Cute Chess, En Croissant, Banksia o
 
 ## What earns its blood
 
-Each technique was switched off and the engine played against itself, at 3 seconds plus 0.03 per move. The test stops
-when the evidence is clear, or after 800 games. These matches came before the search was tuned.
+Each technique was switched off and the engine played against itself. The test stops when the evidence is clear. The first
+six matches were on the clock, at 3 seconds plus 0.03 per move, before the search was tuned. The others gave each side
+20,000 positions a move, with the network of version 0.4.0.
 
 | Technique | Elo gained | Games | Verdict |
 |---|--:|--:|---|
@@ -65,14 +66,14 @@ when the evidence is clear, or after 800 games. These matches came before the se
 | Late move pruning | +56 ± 20 | 438 | Kept |
 | Null move pruning | +55 ± 21 | 472 | Kept |
 | Exchange pruning | +44 ± 19 | 622 | Kept |
-| Correction history | +32 ± 16 | 800 | Not settled |
-| Continuation history | +28 ± 16 | 800 | Not settled |
-| Capture history | +5 ± 15 | 800 | No clear gain |
-| Internal iterative reductions | +3 ± 15 | 800 | No clear gain |
-| Futility pruning | +2 ± 16 | 800 | No clear gain |
-| History pruning | +2 ± 15 | 800 | No clear gain |
-| Probcut | +1 ± 16 | 800 | No clear gain |
-| Razoring | -3 ± 15 | 800 | No clear gain |
+| Continuation history | +39 ± 18 | 702 | Kept |
+| Futility pruning | +32 ± 16 | 874 | Kept |
+| Correction history | +27 ± 14 | 1,056 | Kept |
+| Capture history | +4 ± 7 | 5,000 | Not settled |
+| History pruning | +3 ± 6 | 5,000 | Not settled |
+| Internal iterative reductions | +2 ± 7 | 5,000 | Not settled |
+| Probcut | 0 ± 7 | 5,000 | Not settled |
+| Razoring | -3 ± 8 | 3,558 | No gain |
 
 These are gains against itself, not a rating, and they do not add up: the techniques overlap. Every match is recorded
 in [`provenance/experiments.jsonl`](provenance/experiments.jsonl). The [decision log](https://hemorook.com/log) tells

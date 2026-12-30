@@ -284,7 +284,9 @@ priv fn cap_at(p: Pos, m: u64) -> u64 {
 @inline @overflow(wrap)
 priv fn corrected(e: Env, w: Worker, ply: u64, raw: i64) -> i64 {
     let p = w.ps[ply]
-    let v = raw * (220 - imin(p.half.to_i64(), 100)) / 220
+    // Scores shrink as pieces leave: keep them on when ahead, trade when behind.
+    let left = (p.pt[KNIGHT] | p.pt[BISHOP]).popcount().to_i64() * 3 + p.pt[ROOK].popcount().to_i64() * 5 + p.pt[QUEEN].popcount().to_i64() * 9
+    let v = raw * (192 + left) / 232 * (220 - imin(p.half.to_i64(), 100)) / 220
     if e.off & X_CORR == 0 {
         let s = p.stm * CORR_N
         v += (w.corr[s + (p.pawn_key & 16383)].to_i64()
