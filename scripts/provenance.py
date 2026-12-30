@@ -110,11 +110,13 @@ def experiment(log, args):
         w, l, d = int(w), int(l), int(d)
         gain, margin = map(float, last(r"Elo difference: (\S+) \+/- ([\d.]+)"))
         head = (*names, None, None, None, None)
+    pairs = last(r"Ptnml\(0-2\): \[([\d, ]+)\]")
     sprt, done = last(r"LLR: (\S+) .*\[(\S+), (\S+)\]"), last(r"SPRT .* completed - (H[01]) was accepted")
     row = {
         "id": given["id"], "date": datetime.date.fromtimestamp(os.path.getmtime(log)).isoformat(),
         "area": given["area"], "idea": given["idea"], "commit": given.get("commit"),
-        "a": head[0], "b": head[1], "tc": head[2], "w": w, "l": l, "d": d, "elo": gain, "margin": margin,
+        "a": head[0], "b": head[1], "tc": head[2], "w": w, "l": l, "d": d,
+        "pairs": [int(n) for n in pairs.split(",")] if pairs else None, "elo": gain, "margin": margin,
         "llr": float(sprt[0]) if sprt else None, "bounds": [float(sprt[1]), float(sprt[2])] if sprt else None,
         "time_losses": len(re.findall(r"Finished game .*on time", text)) if sprt else None,
         "verdict": "void" if "void" in given else {"H1": "gain", "H0": "no gain"}.get(done, "inconclusive"),

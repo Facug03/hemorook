@@ -14,7 +14,7 @@ pub struct Experiment {
     area: str
     idea: str
     verdict: str
-    /// Tested for a gain with the project's usual bounds, so it counts towards a streak.
+    /// Tested for a gain, not only for losing nothing, so it counts towards a streak.
     usual: bool
     /// The conditions of the match, said once for all the rows that share them.
     terms: str
@@ -177,7 +177,7 @@ pub fn read_experiments(rows: Vec<str>) -> Vec<Experiment> fails { std.json.Bad 
             if c.opt_field("bounds")? is .Some(bounds) {
                 let lo = bounds.index(0)?.as_f64()?
                 let hi = bounds.index(1)?.as_f64()?
-                usual = lo == 0.0 && hi == 10.0
+                usual = lo == 0.0 && hi > 0.0
                 terms.push(", SPRT ${signed(lo.to_i64())} to ${signed(hi.to_i64())}")
             }
             if (c.opt_u64("time_losses")? ?? 0) > 0 { s.push(". Lost on time: ${c.field("time_losses")?.as_u64()?}") }

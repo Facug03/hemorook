@@ -48,7 +48,7 @@ an entry with `status: open`; close it by editing it. Never type a strength figu
 machine is recorded with `void="why"`. `scripts/sprt.sh` records on its own when ID, AREA and IDEA are set.
 
 `log/areas.md` says where each area stands. "Ceiling suspected" takes at least three different ideas in a row
-without a gain at SPRT [0, 10]; inconclusive and void tests do not count, and the site build checks it. It is a
+without a gain in `scripts/sprt.sh`; inconclusive and void tests do not count, and the site build checks it. It is a
 suspicion: look again after a new network, a speedup or a change of time control. Read the open entries and this
 file before choosing what to work on.
 
