@@ -22,4 +22,4 @@ The network file doubles to 1.6 MB. On an Apple M1 the engine loses 23% of its s
 
 ## What next
 
-Play many more games against full Stockfish, and make the evaluation faster. Meanwhile, double the layer again and see where the lost speed starts to cost more than the better judgement. The website is no longer a limit: if the network grows a lot, it can have a smaller one.
+Play many more games against full Stockfish, and make the evaluation faster. Doubling the layer again did not pay. The website is no longer a limit: if the network grows a lot, it can have a smaller one.
