@@ -1,0 +1,161 @@
+/// The training step in GLSL. `H` is the width of the layer; rows are 768 inputs, then the bias, then 16 of output.
+namespace gpu
+
+/// One work group per position: both accumulators, the error, and the clipped activations for `GATHER`.
+priv const FORWARD: str = r#"
+layout(local_size_x = 64) in;
+layout(std430, binding = 0) readonly buffer P { vec4 p[]; };
+layout(std430, binding = 1) readonly buffer F { uint f[]; };
+layout(std430, binding = 2) readonly buffer I { uint info[]; };
+layout(std430, binding = 3) writeonly buffer A { uvec2 a[]; };
+layout(std430, binding = 4) writeonly buffer R { vec2 r[]; };
+layout(location = 0) uniform uint base;
+shared float part[64];
+const uint Q = H / 4u;
+const uint K = Q / 64u;
+void main() {
+    uint local = gl_WorkGroupID.x;
+    uint pos = base + local;
+    uint me = gl_LocalInvocationID.x;
+    uint n = info[pos] & 63u;
+    float t = 1.0 / (1.0 + exp(-float(int(info[pos]) >> 16) / 400.0));
+    uint bucket = (n - 2u) / 4u;
+    float s = 0.0;
+    for (uint k = 0u; k < K; k++) {
+        uint c = k * 64u + me;
+        vec4 us = p[768u * Q + c], them = us;
+        for (uint j = 0u; j < n; j++) {
+            uint w = f[pos * 32u + j];
+            us += p[(w & 65535u) * Q + c];
+            them += p[(w >> 16) * Q + c];
+        }
+        us = clamp(us, 0.0, 1.0);
+        them = clamp(them, 0.0, 1.0);
+        s += dot(us * us, p[(769u + bucket * 2u) * Q + c]) + dot(them * them, p[(770u + bucket * 2u) * Q + c]);
+        a[(local * 2u) * Q + c] = uvec2(packUnorm2x16(us.xy), packUnorm2x16(us.zw));
+        a[(local * 2u + 1u) * Q + c] = uvec2(packUnorm2x16(them.xy), packUnorm2x16(them.zw));
+    }
+    part[me] = s;
+    barrier();
+    if (me == 0u) {
+        float o = p[785u * Q + bucket / 4u][bucket % 4u];
+        for (uint i = 0u; i < 64u; i++) o += part[i];
+        float y = 1.0 / (1.0 + exp(-o));
+        float e = y - t, root = sqrt(abs(e));
+        r[pos] = n == 0u ? vec2(0.0) : vec2(2.5 * e * root * y * (1.0 - y), e * e * root);
+    }
+}
+"#
+
+/// One work group per row and 256 units: adds what every position that uses the row wants to change in it.
+priv const GATHER: str = r#"
+layout(local_size_x = 64) in;
+layout(std430, binding = 0) readonly buffer P { vec4 p[]; };
+layout(std430, binding = 2) readonly buffer I { uint info[]; };
+layout(std430, binding = 3) readonly buffer A { uvec2 a[]; };
+layout(std430, binding = 4) readonly buffer R { vec2 r[]; };
+layout(std430, binding = 5) readonly buffer S { uint start[]; };
+layout(std430, binding = 6) readonly buffer E { uint entry[]; };
+layout(std430, binding = 7) buffer G { vec4 g[]; };
+layout(location = 0) uniform uint base;
+layout(location = 1) uniform uint list;
+const uint Q = H / 4u;
+vec4 act(uint it, uint c) {
+    uvec2 w = a[it * Q + c];
+    return vec4(unpackUnorm2x16(w.x), unpackUnorm2x16(w.y));
+}
+vec4 one(uint it, uint c) {
+    uint pos = base + (it >> 1);
+    uint bucket = ((info[pos] & 63u) - 2u) / 4u;
+    vec4 x = act(it, c);
+    x *= vec4(lessThan(x, vec4(1.0)));
+    return x * p[(769u + bucket * 2u + (it & 1u)) * Q + c] * (2.0 * r[pos].x);
+}
+vec4 two(uint it, uint c) {
+    vec4 x = act(it, c);
+    return x * x * r[base + (it >> 1)].x;
+}
+void main() {
+    uint row = gl_WorkGroupID.x;
+    uint c = gl_WorkGroupID.y * 64u + gl_LocalInvocationID.x;
+    uint i = start[list + row], e = start[list + row + 1u];
+    if (i == e) return;
+    vec4 sum = vec4(0.0);
+    if (row < 768u) {
+        for (; i + 8u <= e; i += 8u) {
+            sum += one(entry[i], c) + one(entry[i + 1u], c) + one(entry[i + 2u], c) + one(entry[i + 3u], c)
+                + one(entry[i + 4u], c) + one(entry[i + 5u], c) + one(entry[i + 6u], c) + one(entry[i + 7u], c);
+        }
+        for (; i < e; i++) sum += one(entry[i], c);
+        g[row * Q + c] += sum;
+    } else {
+        for (; i + 8u <= e; i += 8u) {
+            sum += two(entry[i], c) + two(entry[i + 1u], c) + two(entry[i + 2u], c) + two(entry[i + 3u], c)
+                + two(entry[i + 4u], c) + two(entry[i + 5u], c) + two(entry[i + 6u], c) + two(entry[i + 7u], c);
+        }
+        for (; i < e; i++) sum += two(entry[i], c);
+        g[(row + 1u) * Q + c] += sum;
+    }
+}
+"#
+
+/// Sums the error of a slice, and the gradient of the eight output biases.
+priv const TOTAL: str = r#"
+layout(local_size_x = 64) in;
+layout(std430, binding = 2) readonly buffer I { uint info[]; };
+layout(std430, binding = 4) readonly buffer R { vec2 r[]; };
+layout(std430, binding = 7) buffer G { vec4 g[]; };
+layout(std430, binding = 8) buffer L { float loss[]; };
+layout(location = 0) uniform uint base;
+layout(location = 1) uniform uint count;
+shared vec2 part[64];
+const uint Q = H / 4u;
+void main() {
+    uint bucket = gl_WorkGroupID.x, me = gl_LocalInvocationID.x;
+    vec2 s = vec2(0.0);
+    for (uint i = me; i < count; i += 64u) {
+        uint n = info[base + i] & 63u;
+        if (n != 0u && (n - 2u) / 4u == bucket) s += r[base + i];
+    }
+    part[me] = s;
+    barrier();
+    if (me != 0u) return;
+    s = vec2(0.0);
+    for (uint i = 0u; i < 64u; i++) s += part[i];
+    g[785u * Q + bucket / 4u][bucket % 4u] += s.x;
+    loss[bucket] += s.y;
+}
+"#
+
+/// Every position has exactly one own king, so the king rows add up to the gradient of the bias.
+priv const BIAS: str = r#"
+layout(local_size_x = 64) in;
+layout(std430, binding = 7) buffer G { vec4 g[]; };
+const uint Q = H / 4u;
+void main() {
+    uint c = gl_GlobalInvocationID.x;
+    vec4 s = vec4(0.0);
+    for (uint row = 320u; row < 384u; row++) s += g[row * Q + c];
+    g[768u * Q + c] = s;
+}
+"#
+
+priv const ADAM: str = r#"
+layout(local_size_x = 64) in;
+layout(std430, binding = 0) buffer P { vec4 p[]; };
+layout(std430, binding = 7) buffer G { vec4 g[]; };
+layout(std430, binding = 9) buffer M { vec4 m[]; };
+layout(std430, binding = 10) buffer V { vec4 v[]; };
+layout(location = 0) uniform float rate;
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= uint(p.length())) return;
+    vec4 d = g[i];
+    vec4 mm = m[i] * 0.9 + d * 0.1;
+    vec4 vv = v[i] * 0.999 + d * d * 0.001;
+    m[i] = mm;
+    v[i] = vv;
+    p[i] = clamp(p[i] - rate * mm / (sqrt(vv) + 1e-8), -1.98, 1.98);
+    g[i] = vec4(0.0);
+}
+"#
