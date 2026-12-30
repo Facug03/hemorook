@@ -19,8 +19,14 @@ cp node_modules/@fontsource-variable/sometype-mono/LICENSE build/site/fonts/OFL-
 cp node_modules/@fontsource/big-shoulders-display/LICENSE build/site/fonts/OFL-big-shoulders.txt
 (cd gen && blood build --opt 1 -o ../build/site-gen)
 git log --date=short --format='%h%x09%ad%x09%s%x09%(trailers:key=Assisted-by,valueonly,separator=%x2C)' > build/commits.tsv
+# The bot's rating goes into the page with the day it was read. Without it the page only links to the bot.
+if user=$(curl -fsS --max-time 10 https://lichess.org/api/user/Hemorook); then
+  printf '{"date":"%s","user":%s}\n' "$(date +%F)" "$user" > build/lichess.jsonl
+else
+  echo "Lichess did not answer: the rating is the last one read, if any" >&2
+fi
 home_date=$(git log -1 --date=short --format=%ad -- page/index.html ../provenance/sessions.jsonl ../provenance/results.jsonl ../log)
 strength_date=$(git log -1 --date=short --format=%ad -- page/strength.html ../provenance/results.jsonl ../provenance/games)
-build/site-gen page ../provenance "${REPO_URL:-https://github.com/Facug03/hemorook}" "${SITE_URL:-https://hemorook.com}" "$home_date" "${strength_date:-$home_date}" build/site build/commits.tsv ../log/areas.md ../log/0*.md
+build/site-gen page ../provenance "${REPO_URL:-https://github.com/Facug03/hemorook}" "${SITE_URL:-https://hemorook.com}" "$home_date" "${strength_date:-$home_date}" build/site build/commits.tsv build/lichess.jsonl ../log/areas.md ../log/0*.md
 find build/site -type f -exec chmod 644 {} +
 du -sh build/site

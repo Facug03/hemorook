@@ -13,8 +13,9 @@ by its own trainer, also in Blood. It speaks UCI, so it runs in any chess progra
 [Hemorook](https://lichess.org/@/Hemorook).
 
 > [!NOTE]
-> Its Lichess rating is still settling. Its strength is measured against Stockfish 19, with the opponent, the time control and
-> the margin of error on [hemorook.com](https://hemorook.com/). Those levels are Stockfish's own scale.
+> Its Lichess blitz rating was 2748 on 30 December 2026, after 155 games, most of them against other bots. Its strength is
+> also measured against Stockfish 19, with the opponent, the time control and the margin of error on
+> [hemorook.com](https://hemorook.com/strength). Those levels are Stockfish's own scale, not Lichess's.
 
 ## Draw first blood
 

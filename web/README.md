@@ -5,7 +5,7 @@ Three static pages: the board, how strong the engine is, and the decision log. T
 | Path | What it is |
 |---|---|
 | `wasm/web.blood` | The exports: position, state, search, perft. Built with a copy of `../src`. |
-| `gen/` | The page generator, in Blood. Fills the templates in `page/` from `../provenance/*.jsonl`, `../log/*.md` and git. |
+| `gen/` | The page generator, in Blood. Fills the templates in `page/` from `../provenance/*.jsonl`, `../log/*.md`, git and the bot's rating on Lichess. |
 | `page/` | Templates: the three pages, the piece drawings, the 404 page, `sitemap.xml`, `robots.txt` and `llms.txt`. |
 | `client/` | Board, worker and engine wrapper in TypeScript, plus the styles. |
 | `card/` | The link preview and the PNG icon. `card/render.sh` redraws both into `client/`. |
@@ -30,7 +30,7 @@ whenever `../src` changes, and at least the page whenever `../provenance` does.
 
 After adopting a version, on an idle machine:
 
-    scripts/provenance.py gauntlet "hemorook, WHAT CHANGED" BINARY     # plays 500 games and records them
+    scripts/provenance.py gauntlet "hemorook VERSION, WHAT CHANGED" BINARY     # plays 500 games and records them
     train/.venv/bin/python scripts/games.py SHA256                     # picks the games to replay
 
 The first adds a row to `provenance/results.jsonl` and leaves the games in `results/`. The second checks that those games
