@@ -521,7 +521,12 @@ priv fn search(e: Env, mut w: Worker, lim: Limits, alpha0: i64, beta0: i64, dept
         if d == 0 { e.tt.store(key, 0, 0, raw, 0, B_NONE, was_pv) }
     }
     w.ss[ply].eval = ev
-    if !in_check && ply >= 2 { improving = ev > w.ss[ply - 2].eval }
+    if !in_check && ply >= 2 {
+        // In check there was no evaluation, so look one move further back.
+        let before = w.ss[ply - 2].eval
+        if before == 0 - INF && ply >= 4 { before = w.ss[ply - 4].eval }
+        improving = ev > before
+    }
     // A bounded table score is a better guess than the static evaluation.
     let guess = ev
     if d != 0 && !in_check && (tbd == B_EXACT || (tbd == B_LOWER && ts > ev) || (tbd == B_UPPER && ts < ev)) { guess = ts }
@@ -828,14 +833,18 @@ pub fn think(e: Env, mut w: Worker, lim: Limits) needs { std.sys.Stdio } {
         }
         let rd = d.to_i64()
         let s: i64 = 0
+        // The move that beat the window: searching it again wipes the line, and time can run out there.
+        let beat: u64 = 0
         loop {
             s = search(e, mut w, lim, lo, hi, imax(rd, 1), 0, false)
             if e.stop.load(.Relaxed) { break }
             if s <= lo {
+                beat = 0
                 hi = (lo + hi) / 2
                 lo = imax(s - delta, 0 - INF)
                 rd = d.to_i64()
             } else if s >= hi {
+                beat = w.pv[0].to_u64()
                 hi = imin(s + delta, INF)
                 if rd > d.to_i64() - 3 { rd -= 1 }
             } else { break }
@@ -846,6 +855,10 @@ pub fn think(e: Env, mut w: Worker, lim: Limits) needs { std.sys.Stdio } {
             }
         }
         if e.stop.load(.Relaxed) {
+            if w.pvn[0] == 0 && beat != 0 {
+                w.pv[0] = beat.to_u32()
+                w.pvn[0] = 1
+            }
             // A partial iteration still improves on the last one if it settled a first move.
             if w.pvn[0] > 0 && d > 1 && w.pv[0].to_u64() != w.best {
                 w.best = w.pv[0].to_u64()
