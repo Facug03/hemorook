@@ -3,6 +3,7 @@
 
   provenance.py session TRANSCRIPT.jsonl   record a Claude Code session (totals only, no content)
   provenance.py gauntlet NAME ENGINE       play the fixed reference gauntlet and record the score;
+                                           Hemorook is named "hemorook VERSION, WHAT CHANGED";
                                            COMMIT=HASH in the environment if ENGINE is not from HEAD
   provenance.py experiment LOG id=X area=search idea="..." [commit=HASH] [void="why it does not count"]
                                            record one match between two builds from the runner's output

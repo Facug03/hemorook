@@ -13,9 +13,9 @@ pub fn versions_html(rows: Vec<str>) -> str fails { std.json.Bad } {
     s
 }
 
-/// The name without the word every version starts with.
-priv fn short_name(name: str) -> str {
-    if name.starts_with("hemorook, ") { escape(name[10..name.len()].clone()) } else { escape(name) }
+/// "0.4.0, 1024 units": the name without the word every version starts with.
+pub fn short_name(name: str) -> str {
+    if name.starts_with("hemorook ") { escape(name[9..name.len()].clone()) } else { escape(name) }
 }
 
 /// Every game of every version as a mark. Only the newest version starts out visible.
@@ -64,13 +64,13 @@ pub fn games_html(text: str) -> str fails { std.json.Bad } {
 pub fn count_in(text: str, key: str) -> str fails { std.json.Bad } { group(std.json.Cursor.new(text).field(key)?.as_u64()?) }
 
 test "one mark per game, newest version shown" {
-    let old = "{\"engine\":\"hemorook, old\",\"sha256\":\"aa\",\"tc\":\"5\",\"games\":{\"sf-3000\":{\"w\":1,\"l\":0,\"d\":0}}}"
-    let new = "{\"engine\":\"hemorook, new\",\"sha256\":\"bb\",\"tc\":\"5\",\"games\":{\"sfn-40000\":{\"w\":2,\"l\":3,\"d\":1}}}"
+    let old = "{\"engine\":\"hemorook 0.1.0, old\",\"sha256\":\"aa\",\"tc\":\"5\",\"games\":{\"sf-3000\":{\"w\":1,\"l\":0,\"d\":0}}}"
+    let new = "{\"engine\":\"hemorook 0.2.0, new\",\"sha256\":\"bb\",\"tc\":\"5\",\"games\":{\"sfn-40000\":{\"w\":2,\"l\":3,\"d\":1}}}"
     let html = marks_html([old.clone(), new.clone()])?
     assert html.split("<i class=\"lost\">").len() == 4
     assert html.contains("data-version=\"bb\">") && html.contains("data-version=\"aa\" hidden>")
     assert html.contains("Full Stockfish, up to 40,000 positions a move</h3><p>2 won, 1 drawn, 3 lost")
-    assert versions_html([old, new])?.starts_with("<option value=\"bb\">new (newest)</option>")
+    assert versions_html([old, new])?.starts_with("<option value=\"bb\">0.2.0, new (newest)</option>")
 }
 
 test "games are written out without JavaScript" {
