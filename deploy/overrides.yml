@@ -13,6 +13,9 @@ engine:
   draw_or_resign:
     resign_enabled: false
     offer_draw_enabled: true
+    offer_draw_score: 10    # hundredths of a pawn, either way
+    offer_draw_moves: 8     # in a row
+    offer_draw_pieces: 10   # kings and pawns included
   online_moves:
     online_egtb:         # no outside help: the bot plays every endgame with its own engine
       enabled: false

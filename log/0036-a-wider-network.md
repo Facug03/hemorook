@@ -16,7 +16,7 @@ The same network with 1,024 units instead of 512, trained on exactly the same po
 
 ## Result
 
-A clear gain in under a thousand games, although the engine looks at 13% fewer positions per second on the desktop. The error fell on every kind of position, by 5 to 6%. Earlier networks lowered it on our own games and hardly moved it on Lichess positions.
+A clear gain in under a thousand games, although the engine looks at 13% fewer positions per second on the desktop. The error fell by 5 to 6%, both on Lichess positions and on our own. Earlier networks lowered it on our own games and hardly moved it on Lichess positions.
 
 The network file doubles to 1.6 MB.
 
