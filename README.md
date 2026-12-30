@@ -46,7 +46,7 @@ Then add `build/hemorook` as a UCI engine in Cute Chess, En Croissant, Banksia o
 |---|---|---|
 | **Bones** | `bitboard` `position` `movegen` | Magic bitboards and legal move generation, checked against known move counts |
 | **Heart** | `search` `see` | Principal variation search with iterative deepening, pruning, reductions and extensions |
-| **Blood** | `nnue` `net_data` | A (768 → 512) × 2 → 1 network with 8 output buckets, mirrored by the king, updated move by move |
+| **Blood** | `nnue` `net_data` | A (768 → 1024) × 2 → 1 network with 8 output buckets, mirrored by the king, updated move by move |
 | **Memory** | `tt` | A transposition table shared by every thread (Lazy SMP) |
 | **Voice** | `uci` | The UCI protocol and the clock |
 | **Marrow** | `prep` `selfplay` `mix` `train` | Turns Lichess evaluations and games against itself into training data, and data into a network |
@@ -105,7 +105,7 @@ blood build hemorook.train.main --opt 3 --lto thin -o build/train
 python3 -m venv train/.venv && train/.venv/bin/pip install numpy pyarrow
 train/.venv/bin/python train/fetch.py 0 19                  # first and last download
 cat train/data/evals_*.bin > train/data/all.bin
-build/train train/data/all.bin nets/new.net 512 600000 0.001 1 8   # units, steps, rate, king zones, threads
+build/train train/data/all.bin nets/new.net 1024 600000 0.001 1 8   # units, steps, rate, king zones, threads
 python3 scripts/embed.py nets/new.net                       # then build the engine again
 ```
 
@@ -113,7 +113,7 @@ On Linux, [`train/gpu`](train/gpu/src/main.blood) does the same on a graphics ca
 
 ```sh
 cd train/gpu && blood build --opt 3 -o ../../build/train-gpu && cd ../..
-build/train-gpu train/data/all.bin nets/new.net 512 600000 0.001 32   # the last number splits each batch
+build/train-gpu train/data/all.bin nets/new.net 1024 600000 0.001 32   # the last number splits each batch
 ```
 
 The current network also learned from the engine's own games. To add some, before training:

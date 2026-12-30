@@ -4,7 +4,7 @@
 /// Accumulators live in the worker, one per ply, and are brought up to date only when needed.
 namespace hemorook
 
-pub const HL: u64 = 512
+pub const HL: u64 = 1024
 /// King zones. Must match the network.
 pub const KB: u64 = 1
 priv const FT: u64 = 768 * KB
