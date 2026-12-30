@@ -3,6 +3,13 @@
 Every strength figure comes from a match against the version before the change, with its time control and 95% margin.
 The [decision log](https://hemorook.com/log) has the whole story, including what failed.
 
+## v0.4.1
+
+Stops losing on time, and thinks faster.
+
+- **Fixed losses on time in games without increment.** Every move loses a moment on its way to the server, and the engine only planned for the current one. On Lichess it lost two games that way, both past a hundred moves and in positions it judged even or better. It now keeps time for the moves to come. Set `Move Overhead` to the delay of your connection, in milliseconds.
+- **11% more positions per second on Apple silicon and 4% on x86-64,** with exactly the same play.
+
 ## v0.4.0
 
 A bigger network, and a graphics card to train it.

@@ -18,6 +18,8 @@ pub struct Net {
     /// [8][2 * HL] output weights.
     pub out: Vec<i16>
     pub ob: [i64; 8]
+    /// Whether this processor is an ARM one, which adds up the output in its own way.
+    pub arm: bool
 }
 
 @derive(Copy)
@@ -47,7 +49,7 @@ pub fn Net.parse(b: [u8]) -> Net fails { BadNet } {
         let q = at + 32 * HL + i * 4
         ob[i] = (b[q].to_u32() | (b[q + 1].to_u32() << 8) | (b[q + 2].to_u32() << 16) | (b[q + 3].to_u32() << 24)).to_i32().to_i64()
     }
-    Net { ft: move ft, out: move out, ob }
+    Net { ft: move ft, out: move out, ob, arm: std.os.host_cpu() == .Aarch64 }
 }
 
 /// Decodes the network baked into the binary by `scripts/embed.py`.
@@ -108,6 +110,15 @@ priv fn add_feature(mut acc: [i16], at: u64, w: [i16], r: u64) {
     }
 }
 
+@inline @overflow(wrap)
+priv fn sub_feature(mut acc: [i16], at: u64, w: [i16], r: u64) {
+    let i: u64 = 0
+    while i < HL {
+        (std.simd.i16x16.load_slice(acc, at + i) - std.simd.i16x16.load_slice(w, r + i)).store_slice(mut acc, at + i)
+        i += 16
+    }
+}
+
 /// The accumulator at `d` becomes the one at the start of `acc`, minus row `a`, plus row `b`: every quiet
 /// move. Taking slices of a fixed length first lets the compiler check bounds once, not in the loop.
 @inline(always) @overflow(wrap)
@@ -137,27 +148,49 @@ priv fn step3(mut acc: [i16], d: u64, w: [i16], a: u64, b: u64, c: u64) {
     }
 }
 
-@overflow(wrap)
-pub fn refresh_acc(net: Net, p: Pos, mut acc: [i16], ply: u64) {
-    for c in 0u64..2 { refresh_side(net, p, mut acc, ply, c) }
+/// The last board rebuilt for each colour, mirror and zone, and the sum of its pieces' weights without the
+/// biases. The next rebuild starts there and only changes the squares that differ.
+pub struct Rebuilt {
+    bd: Vec<u8>
+    sum: Vec<i16>
+}
+
+pub fn Rebuilt.new() -> Rebuilt {
+    Rebuilt { bd: Vec.filled(4 * KB * 64, EMPTY.to_u8()), sum: Vec.filled(4 * KB * HL, 0) }
 }
 
 @overflow(wrap)
-priv fn refresh_side(net: Net, p: Pos, mut acc: [i16], ply: u64, c: u64) {
-    let at = (ply * 2 + c) * HL
+pub fn refresh_acc(net: Net, p: Pos, mut old: Rebuilt, mut acc: [i16], ply: u64) {
+    for c in 0u64..2 { refresh_side(net, p, mut old, mut acc, ply, c) }
+}
+
+@overflow(wrap)
+priv fn refresh_side(net: Net, p: Pos, mut old: Rebuilt, mut acc: [i16], ply: u64, c: u64) {
     let v = view(p, c)
-    for i in 0..HL { acc[at + i] = net.ft[FT * HL + i] }
-    let b = p.occ()
-    while b != 0 {
-        let s = b.trailing_zeros()
-        b = pop_low(b)
-        add_feature(mut acc, at, net.ft, row(p.at(s), s, c, v))
+    let k = v.base / 768 * 4 + c * 2 + (if v.flip & 7 != 0 { 1 } else { 0 })
+    let sum = k * HL
+    for s in 0u64..64 {
+        let was = old.bd[k * 64 + s].to_u64()
+        let now = p.at(s)
+        if was == now { continue }
+        old.bd[k * 64 + s] = now.to_u8()
+        if was == EMPTY { add_feature(mut old.sum, sum, net.ft, row(now, s, c, v)) }
+        else if now == EMPTY { sub_feature(mut old.sum, sum, net.ft, row(was, s, c, v)) }
+        else { step2(mut old.sum[sum..sum + HL], 0, net.ft, row(was, s, c, v), row(now, s, c, v)) }
+    }
+    let at = (ply * 2 + c) * HL
+    let from = old.sum[sum..sum + HL]
+    let bias = net.ft[FT * HL..(FT + 1) * HL]
+    let i: u64 = 0
+    while i < HL {
+        (std.simd.i16x16.load_slice(from, i) + std.simd.i16x16.load_slice(bias, i)).store_slice(mut acc, at + i)
+        i += 16
     }
 }
 
 /// Derives the accumulator of `ply + 1` from `ply`, given the move that led from `p` to `q`.
 @overflow(wrap)
-priv fn advance(net: Net, p: Pos, q: Pos, m: u64, mut acc: [i16], ply: u64) {
+priv fn advance(net: Net, p: Pos, q: Pos, m: u64, mut old: Rebuilt, mut acc: [i16], ply: u64) {
     let from = m_from(m)
     let to = m_to(m)
     let pc = p.at(from)
@@ -167,9 +200,9 @@ priv fn advance(net: Net, p: Pos, q: Pos, m: u64, mut acc: [i16], ply: u64) {
         let dst = src + 2 * HL
         let v = view(q, c)
         if c == p.stm && pc % 6 == KING && m != 0 {
-            let old = view(p, c)
-            if old.flip != v.flip || old.base != v.base {
-                refresh_side(net, q, mut acc, ply + 1, c)
+            let u = view(p, c)
+            if u.flip != v.flip || u.base != v.base {
+                refresh_side(net, q, mut old, mut acc, ply + 1, c)
                 continue
             }
         }
@@ -207,13 +240,36 @@ priv fn half_sum(acc: [i16], at: u64, w: [i16], r: u64) -> i64 {
     std.simd.i32x8.reduce_add(sum).to_i64()
 }
 
+/// The same sum for ARM, which has no instruction like madd but multiplies and adds in one step.
+@inline @overflow(wrap)
+priv fn half_sum_arm(acc: [i16], at: u64, w: [i16], r: u64) -> i64 {
+    let zero = std.simd.i16x8.splat(0)
+    let top = std.simd.i16x8.splat(255)
+    let s0 = std.simd.i32x8.splat(0)
+    let s1 = std.simd.i32x8.splat(0)
+    let half = acc[at..at + HL]
+    let ww = w[r..r + HL]
+    let i: u64 = 0
+    while i < HL {
+        let a = std.simd.i16x8.min(std.simd.i16x8.max(std.simd.i16x8.load_slice(half, i), zero), top)
+        let b = std.simd.i16x8.min(std.simd.i16x8.max(std.simd.i16x8.load_slice(half, i + 8), zero), top)
+        // |w| <= 127, so a * w fits in 16 bits; multiplying by a in 32 bits then squares it.
+        s0 = s0 + std.simd.i32x8.widen_i16(a * std.simd.i16x8.load_slice(ww, i)) * std.simd.i32x8.widen_i16(a)
+        s1 = s1 + std.simd.i32x8.widen_i16(b * std.simd.i16x8.load_slice(ww, i + 8)) * std.simd.i32x8.widen_i16(b)
+        i += 16
+    }
+    std.simd.i32x8.reduce_add(s0 + s1).to_i64()
+}
+
 @inline @overflow(wrap)
 pub fn net_output(net: Net, p: Pos, acc: [i16], ply: u64) -> i64 {
     let us = (ply * 2 + p.stm) * HL
     let them = (ply * 2 + (p.stm ^ 1)) * HL
     let bk = ((p.occ().popcount() - 2) / 4) & 7
     let r = bk * 2 * HL
-    let s = (half_sum(acc, us, net.out, r) + half_sum(acc, them, net.out, r + HL)) / QA + net.ob[bk]
+    let sum = if net.arm { half_sum_arm(acc, us, net.out, r) + half_sum_arm(acc, them, net.out, r + HL) }
+        else { half_sum(acc, us, net.out, r) + half_sum(acc, them, net.out, r + HL) }
+    let s = sum / QA + net.ob[bk]
     iclamp(s * SCALE / (QA * QB), -20000, 20000)
 }
 
@@ -223,11 +279,11 @@ priv fn evaluate(e: Env, mut w: Worker, ply: u64) -> i64 {
     let k = ply
     while k > 0 && !w.acc_ok[k] { k -= 1 }
     if !w.acc_ok[k] {
-        refresh_acc(e.net, w.ps[k], mut w.acc, k)
+        refresh_acc(e.net, w.ps[k], mut w.rebuilt, mut w.acc, k)
         w.acc_ok[k] = true
     }
     while k < ply {
-        advance(e.net, w.ps[k], w.ps[k + 1], w.ss[k].mv, mut w.acc, k)
+        advance(e.net, w.ps[k], w.ps[k + 1], w.ss[k].mv, mut w.rebuilt, mut w.acc, k)
         k += 1
         w.acc_ok[k] = true
     }
@@ -236,7 +292,7 @@ priv fn evaluate(e: Env, mut w: Worker, ply: u64) -> i64 {
 
 pub fn eval_static(net: Net, p: Pos) -> i64 {
     let acc: Vec<i16> = Vec.filled(2 * HL, 0)
-    refresh_acc(net, p, mut acc, 0)
+    refresh_acc(net, p, mut Rebuilt.new(), mut acc, 0)
     net_output(net, p, acc, 0)
 }
 
@@ -257,7 +313,7 @@ priv fn eval_scalar(net: Net, p: Pos) -> i64 {
     iclamp((total / QA + net.ob[bk]) * SCALE / (QA * QB), -20000, 20000)
 }
 
-priv fn walk_net(t: Tables, net: Net, p: Pos, mut acc: Vec<i16>, ply: u64, depth: u64) {
+priv fn walk_net(t: Tables, net: Net, p: Pos, mut old: Rebuilt, mut acc: Vec<i16>, ply: u64, depth: u64) {
     assert net_output(net, p, acc, ply) == eval_static(net, p)
     if depth == 0 { return }
     let buf: [u32; 256] = [0; 256]
@@ -265,14 +321,15 @@ priv fn walk_net(t: Tables, net: Net, p: Pos, mut acc: Vec<i16>, ply: u64, depth
     for i in 0..n {
         let q = p
         make_move(t, mut q, buf[i].to_u64())
-        advance(net, p, q, buf[i].to_u64(), mut acc, ply)
-        walk_net(t, net, q, mut acc, ply + 1, depth - 1)
+        advance(net, p, q, buf[i].to_u64(), mut old, mut acc, ply)
+        walk_net(t, net, q, mut old, mut acc, ply + 1, depth - 1)
     }
 }
 
-test "incremental accumulators equal a full refresh, and SIMD equals scalar" {
+test "incremental accumulators equal a full refresh, and both SIMD sums equal the scalar one" {
     let t = Tables.new()
     let net = Net.embedded()?
+    let old = Rebuilt.new()
     for fen in [
         "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
         "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1",
@@ -280,8 +337,9 @@ test "incremental accumulators equal a full refresh, and SIMD equals scalar" {
     ] {
         let p = parse_fen(t, fen)?
         let acc: Vec<i16> = Vec.filled(8 * HL, 0)
-        refresh_acc(net, p, mut acc, 0)
-        walk_net(t, net, p, mut acc, 0, 2)
+        refresh_acc(net, p, mut old, mut acc, 0)
+        walk_net(t, net, p, mut old, mut acc, 0, 2)
         assert eval_static(net, p) == eval_scalar(net, p)
+        for c in 0u64..2 { assert half_sum(acc, c * HL, net.out, 0) == half_sum_arm(acc, c * HL, net.out, 0) }
     }
 }

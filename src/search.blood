@@ -152,6 +152,7 @@ pub struct Worker {
     pub nmp_min: u64
     pub acc: Vec<i16>
     pub acc_ok: Vec<bool>
+    pub rebuilt: Rebuilt
 }
 
 priv const PC_NONE: u64 = 768
@@ -181,7 +182,8 @@ pub fn Worker.new(id: u64) -> Worker {
         done_depth: 0,
         nmp_min: 0,
         acc: Vec.filled((MAX_PLY + 8) * 2 * HL, 0),
-        acc_ok: Vec.filled(MAX_PLY + 8, false)
+        acc_ok: Vec.filled(MAX_PLY + 8, false),
+        rebuilt: Rebuilt.new()
     }
 }
 

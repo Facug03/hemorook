@@ -2,7 +2,7 @@
 /// and `isready` are answered at once.
 namespace hemorook
 
-pub const VERSION: str = "0.4.0"
+pub const VERSION: str = "0.4.1"
 
 pub struct Game {
     pub pos: Pos
@@ -122,6 +122,11 @@ priv fn limits(g: Game, ws: Vec<str>, overhead: u64) -> Limits {
             base = left / (if mtg > 40 { 40 } else { mtg }) + inc * 3 / 4
             cap = left * 7 / 10
         } else {
+            // Every move to come pays the overhead too. When the increment does not cover it, keep some time for that.
+            if inc < overhead {
+                let keep = (overhead - inc) * 100
+                left -= if keep < left / 2 { keep } else { left / 2 }
+            }
             base = left / 30 + inc * 3 / 4
             cap = left * 45 / 100
         }
@@ -353,4 +358,11 @@ pub fn uci_loop(move first: Vec<str>) needs { std.sys.Stdio, std.tasks.Tasks } {
         else if cmd == "eval" { say("cp ${eval_static(e.net, g.pos)}") }
     }
     drop_workers(move ws)
+}
+
+test "keeps time for the delay of the moves to come when there is no increment" {
+    let g = Game { pos: parse_fen(Tables.new(), START_FEN)?, keys: [] }
+    for (clock, ms) in [("180200 btime 9", 5333u64), ("10200 btime 9", 166u64), ("180200 btime 9 winc 2000", 7500u64)] {
+        assert limits(g, "go wtime $clock".split(" "), 200).soft / 1000000 == ms
+    }
 }
