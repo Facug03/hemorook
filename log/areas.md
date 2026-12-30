@@ -16,6 +16,6 @@ What would change this: more of our own games, learning from how games end, or a
 
 ## speed: improving
 
-The first profile led to a clear speedup in the network update. A build with a recorded profile gave little and was dropped. Dropping skipped moves in one pass gave a little more.
+The first profile led to a clear speedup in the network update. A build with a recorded profile gave little and was dropped. Dropping skipped moves in one pass gave a little more. A better use of ARM processors, and rebuilding less when the king changes sides, gave another clear speedup.
 
-What would change this: a new compiler release.
+What would change this: a network with smaller numbers, or a new compiler release.

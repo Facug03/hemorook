@@ -25,6 +25,8 @@ The version that learned from its own games drew close to half of its first 100 
 
 The version with a network twice as wide scored lower than that in its 100 games, although it had clearly beaten the version before it. Over all five opponents the two are level. The difference against full Stockfish is within chance, so it says neither that the gain is real here nor that it is not. One thing is certain: on this laptop the wide network costs 23% of the speed, against 13% on the desktop where it won.
 
+That version then played 1,000 more games against full Stockfish. Its score lands halfway between those two short runs, so both had been luck. It wins one game in fifty, draws two in five and loses the rest. That is the first solid measure of how far the goal is.
+
 ## What next
 
-Play it with every version that follows, and use more games before reading anything into a change. Repeat it with more time per move, where Stockfish should gain the most.
+Play 1,000 games with every version that looks clearly stronger, and read nothing into fewer. Repeat it with more time per move, where Stockfish should gain the most.
