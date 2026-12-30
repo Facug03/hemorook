@@ -1,0 +1,33 @@
+/// The few calls of EGL and OpenGL 4.6 that compute needs. The driver compiles the shaders itself.
+namespace gpu
+
+priv extern service Gl {
+    fn egl_display(platform: u32, native: u64, @ptr attribs: Option<[i64]>) -> u64 = "eglGetPlatformDisplay";
+    fn egl_initialize(display: u64, @ptr mut major: [i32], @ptr mut minor: [i32]) -> u32 = "eglInitialize";
+    fn egl_api(api: u32) -> u32 = "eglBindAPI";
+    fn egl_context(display: u64, config: u64, share: u64, @ptr attribs: [i32]) -> u64 = "eglCreateContext";
+    fn egl_current(display: u64, draw: u64, read: u64, context: u64) -> u32 = "eglMakeCurrent";
+    fn egl_error() -> u32 = "eglGetError";
+    fn get_string(name: u32) -> std.ffi.CStr = "glGetString";
+    fn create_shader(kind: u32) -> u32 = "glCreateShader";
+    fn shader_source(shader: u32, count: i32, @ptr text: [u64], @ptr lengths: Option<[i32]>) = "glShaderSource";
+    fn compile(shader: u32) = "glCompileShader";
+    fn shader_log(shader: u32, cap: i32, @ptr mut len: [i32], @ptr mut log: [u8]) = "glGetShaderInfoLog";
+    fn program_log(program: u32, cap: i32, @ptr mut len: [i32], @ptr mut log: [u8]) = "glGetProgramInfoLog";
+    fn create_program() -> u32 = "glCreateProgram";
+    fn attach(program: u32, shader: u32) = "glAttachShader";
+    fn link(program: u32) = "glLinkProgram";
+    fn program_get(program: u32, name: u32, @ptr mut out: [i32]) = "glGetProgramiv";
+    fn use_program(program: u32) = "glUseProgram";
+    fn uniform_u32(program: u32, at: i32, v: u32) = "glProgramUniform1ui";
+    fn uniform_f32(program: u32, at: i32, v: f32) = "glProgramUniform1f";
+    fn create_buffers(n: i32, @ptr mut ids: [u32]) = "glCreateBuffers";
+    fn storage(id: u32, bytes: i64, @ptr data: Option<[u32]>, flags: u32) = "glNamedBufferStorage";
+    fn write_u32(id: u32, at: i64, bytes: i64, @ptr data: [u32]) = "glNamedBufferSubData";
+    fn read_f32(id: u32, at: i64, bytes: i64, @ptr mut data: [f32]) = "glGetNamedBufferSubData";
+    fn bind(target: u32, index: u32, id: u32) = "glBindBufferBase";
+    fn dispatch(x: u32, y: u32, z: u32) = "glDispatchCompute";
+    fn barrier(bits: u32) = "glMemoryBarrier";
+    fn finish() = "glFinish";
+    fn error() -> u32 = "glGetError";
+}

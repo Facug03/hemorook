@@ -109,6 +109,13 @@ build/train train/data/all.bin nets/new.net 512 600000 0.001 1 8   # units, step
 python3 scripts/embed.py nets/new.net                       # then build the engine again
 ```
 
+On Linux, [`train/gpu`](train/gpu/src/main.blood) does the same on a graphics card, nine times faster on ours. It needs only the driver:
+
+```sh
+cd train/gpu && blood build --opt 3 -o ../../build/train-gpu && cd ../..
+build/train-gpu train/data/all.bin nets/new.net 512 600000 0.001 32   # the last number splits each batch
+```
+
 The current network also learned from the engine's own games. To add some, before training:
 
 ```sh
