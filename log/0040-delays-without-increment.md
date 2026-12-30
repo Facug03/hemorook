@@ -13,10 +13,14 @@ The bot lost a game on Lichess on time, in a position it judged almost even. The
 
 The engine took that delay off the clock once, for the current move. When the increment does not cover the delay, it now also sets aside time for the moves to come, up to half of what is left.
 
+The first version of this, in 0.4.1, was not enough: the bot ran out of time again, after 141 moves. The delay is mostly distance, since the bot's server is in South America and Lichess answers from Europe, so no setting removes it. The engine now sets aside up to nine tenths of what is left, instead of half, so its last moves cost little more than the delay itself.
+
 ## Result
 
-By our arithmetic, a game of three minutes without increment now lasts about 140 moves before the clock runs out, instead of about 100. Games with an increment, and every match we use for testing, are planned exactly as before. No match was played for it.
+By our arithmetic, a game of three minutes without increment lasted about 100 moves before the clock ran out, about 140 with the first version, and about 185 now. The arithmetic matched the game that was lost. On a simulated delay, starting with 25 seconds left, the engine lasted 81 moves instead of 61.
+
+Games with an increment, and every match we use for testing, are planned exactly as before. No match was played for it.
 
 ## What next
 
-Watch for other games lost on time.
+A game long enough still runs out. Watch for more of them.
