@@ -75,6 +75,8 @@ six matches were on the clock, at 3 seconds plus 0.03 per move, before the searc
 | Probcut | 0 ± 7 | 5,000 | Not settled |
 | Razoring | -3 ± 8 | 3,558 | No gain |
 
+Razoring and probcut stay because the engine without both came out no better on the clock: -4 ± 5 in 4,998 games.
+
 These are gains against itself, not a rating, and they do not add up: the techniques overlap. Every match is recorded
 in [`provenance/experiments.jsonl`](provenance/experiments.jsonl). The [decision log](https://hemorook.com/log) tells
 the rest, including what failed.
