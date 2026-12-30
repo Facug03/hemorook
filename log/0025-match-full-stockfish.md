@@ -23,6 +23,8 @@ The next version, trained longer, scored clearly lower in its own 100 games. Bot
 
 The version that learned from its own games drew close to half of its first 100 and lost about half. That is the best score so far, and better than the 300 games of the version before it. It is still one short run.
 
+The version with a network twice as wide scored lower than that in its 100 games, although it had clearly beaten the version before it. Over all five opponents the two are level. The difference against full Stockfish is within chance, so it says neither that the gain is real here nor that it is not. One thing is certain: on this laptop the wide network costs 23% of the speed, against 13% on the desktop where it won.
+
 ## What next
 
 Play it with every version that follows, and use more games before reading anything into a change. Repeat it with more time per move, where Stockfish should gain the most.

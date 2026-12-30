@@ -18,8 +18,8 @@ The same network with 1,024 units instead of 512, trained on exactly the same po
 
 A clear gain in under a thousand games, although the engine looks at 13% fewer positions per second on the desktop. The error fell by 5 to 6%, both on Lichess positions and on our own. Earlier networks lowered it on our own games and hardly moved it on Lichess positions.
 
-The network file doubles to 1.6 MB.
+The network file doubles to 1.6 MB. On an Apple M1 the engine loses 23% of its speed, almost twice as much, and the first games there against Stockfish show no gain.
 
 ## What next
 
-Double it again and see where the lost speed starts to cost more than the better judgement. The website is no longer a limit: if the network grows a lot, it can have a smaller one.
+Play many more games against full Stockfish, and make the evaluation faster. Meanwhile, double the layer again and see where the lost speed starts to cost more than the better judgement. The website is no longer a limit: if the network grows a lot, it can have a smaller one.
