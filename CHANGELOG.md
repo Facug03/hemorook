@@ -3,6 +3,16 @@
 Every strength figure comes from a match against the version before the change, with its time control and 95% margin.
 The [decision log](https://hemorook.com/log) has the whole story, including what failed.
 
+## v0.4.0
+
+A bigger network, and a graphics card to train it.
+
+- **Network twice as wide: +20 ± 10 Elo** at 10 seconds plus 0.1 a move, over 990 games. It looks at 13% fewer positions per second on x86-64 and judges them better. The file grows from 0.8 to 1.6 MB.
+- **More of its own games in training: +8 ± 6 Elo** at the same time control, over 3,198 games. They are now about 40% of the positions.
+- **Fixed two small faults in the search:** it compared with a score that did not exist after a check, and could forget a better move when time ran out. Neither changes its strength by a measurable amount.
+- **Training on a graphics card,** nine times faster than on the processor for this network. It runs on Linux and needs only the driver.
+- **Lichess bot:** it accepts a draw in even endgames instead of playing dead positions to the end.
+
 ## v0.3.0
 
 The engine now also learns from its own games.
