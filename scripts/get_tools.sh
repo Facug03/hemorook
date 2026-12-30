@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fetches the match runner and the opening book into .tools/, checked against pinned hashes.
+# Fetches the match runner and the opening books into .tools/, checked against pinned hashes.
 set -euo pipefail
 cd "$(dirname "$0")/.."; mkdir -p .tools; cd .tools
 case "$(uname -sm)" in
@@ -11,6 +11,7 @@ if command -v sha256sum >/dev/null; then check() { sha256sum -c -; }; else check
 fetch() { curl -fsSL --retry 3 -o "$1" "$2"; echo "$3  $1" | check; }
 fetch fastchess.tar "https://github.com/Disservin/fastchess/releases/download/v1.8.3-alpha/fastchess-$HOST.tar" "$SUM"
 fetch book.zip https://github.com/official-stockfish/books/raw/master/8moves_v3.pgn.zip 7e1e9dd118b4bb97d8a8b5b8a790c86e21f8509d59a27d2883767d94477be02e
-tar -xf fastchess.tar; unzip -oq book.zip; rm fastchess.tar book.zip
+fetch uneven.zip https://github.com/official-stockfish/books/raw/master/UHO_4060_v4.epd.zip a97424c5b98b42f8c27ff450f0681ad11696148548c975752350e98417ead11d
+tar -xf fastchess.tar; unzip -oq book.zip; unzip -oq uneven.zip; rm fastchess.tar book.zip uneven.zip
 find . -name 'fastchess*' -type f -perm -u+x -exec mv {} fastchess \; 2>/dev/null || true
 ./fastchess --version
