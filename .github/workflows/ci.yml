@@ -73,6 +73,104 @@ jobs:
         working-directory: web
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { name: "novelty-wasm", path: "web/build/site/novelty.wasm" }
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - name: Download and verify Blood
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ver = '0.0.25'
+          $archive = "blood-$ver-windows-x86_64.zip"
+          $url = "https://github.com/anomalyco/blood/releases/download/v$ver/$archive"
+          $dir = Join-Path $env:RUNNER_TEMP 'blood'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $zip = Join-Path $dir $archive
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          $expected = '5a1b0c39c73243f5371d05e60f9f9880255f1d8e3b5069a86c4c77f4bf81b914'
+          $actual = (Get-FileHash -Algorithm SHA256 -Path $zip).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "Blood archive SHA-256 mismatch: expected $expected, got $actual" }
+          Expand-Archive -Path $zip -DestinationPath $dir -Force
+          $blood = Get-ChildItem -Path $dir -Recurse -Filter blood.exe | Select-Object -First 1
+          if (-not $blood) { throw 'blood.exe not found in the downloaded archive' }
+          $bin = $blood.DirectoryName
+          $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          $env:PATH = "$bin;$env:PATH"
+          blood --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Ensure Clang and lld-link are on PATH
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $added = [System.Collections.Generic.List[string]]::new()
+          $needClang = -not (Get-Command clang -ErrorAction SilentlyContinue)
+          $needLld = -not (Get-Command lld-link -ErrorAction SilentlyContinue)
+          if ($needClang -or $needLld) {
+            $candidates = @('C:\Program Files\LLVM\bin')
+            $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+            if (Test-Path $vswhere) {
+              foreach ($inst in (& $vswhere -products * -property installationPath)) {
+                $candidates += Join-Path $inst 'VC\Tools\Llvm\x64\bin'
+                $candidates += Join-Path $inst 'VC\Tools\Llvm\bin'
+                $candidates += @(Get-ChildItem (Join-Path $inst 'VC\Tools\MSVC') -Directory -ErrorAction SilentlyContinue | ForEach-Object { Join-Path $_.FullName 'bin\Hostx64\x64' })
+              }
+            }
+            foreach ($dir in ($candidates | Select-Object -Unique)) {
+              if (-not (Test-Path $dir)) { continue }
+              $hasClang = Test-Path (Join-Path $dir 'clang.exe')
+              $hasLld = Test-Path (Join-Path $dir 'lld-link.exe')
+              if (($needClang -and $hasClang) -or ($needLld -and $hasLld)) {
+                $added.Add($dir)
+                $env:PATH = "$dir;$env:PATH"
+                if ($needClang -and $hasClang) { $needClang = $false }
+                if ($needLld -and $hasLld) { $needLld = $false }
+              }
+            }
+          }
+          if ($needClang) { throw 'clang was not found' }
+          if ($needLld) { throw 'lld-link was not found' }
+          foreach ($dir in ($added | Select-Object -Unique)) {
+            Write-Output "Adding $dir to PATH"
+            $dir | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+          clang --version | Select-Object -First 1
+          lld-link --version
+      - run: blood check
+        shell: pwsh
+      - run: blood test --release
+        shell: pwsh
+      - run: blood build --opt 3 --lto thin -o build/hemorook.exe
+        shell: pwsh
+      - name: The node count must match on every platform
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = & .\build\hemorook.exe bench
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $out | Write-Output
+          $first = (($out | Select-Object -First 1).Trim() -split '\s+')[0]
+          $expected = (Get-Content scripts/bench.expected -Raw).Trim()
+          if ($first -ne $expected) { throw "bench node count $first does not match expected $expected" }
+      - name: UCI and protocol checks
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install -q chess==2.1.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/check_uci.py build/hemorook.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/check_protocol.py build/hemorook.exe
+      - name: Package Windows artifact
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $name = "hemorook-$($env:GITHUB_REF_NAME -replace '/', '-')-windows-x86_64.zip"
+          Compress-Archive -Path build\hemorook.exe, README.md, LICENSE -DestinationPath $name -Force
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: windows-x86_64, path: "hemorook-*.zip" }
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [build, macos, web]
