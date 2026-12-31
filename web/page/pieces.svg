@@ -1,6 +1,0 @@
-  <symbol id="p" viewBox="0 0 48 48"><path d="M24 7a7.5 7.5 0 0 1 5 13.1h3v4h-4c.4 6 2.6 9.9 6 12.9v5H14v-5c3.4-3 5.6-6.9 6-12.9h-4v-4h3A7.5 7.5 0 0 1 24 7z"/></symbol>
-  <symbol id="n" viewBox="0 0 48 48"><path d="M20 5l4 5c10 2 15 11 14 27v5H13v-5c1-7 9-9 10-15l-8 6-6-1-2-5 9-11z"/><path class="cut" d="M20.5 13.5l3 1.5-2.5 2z"/></symbol>
-  <symbol id="b" viewBox="0 0 48 48"><path d="M24 4a3 3 0 0 1 2 5.2c5 4.2 8 8.6 8 13.3 0 4-1.8 6.5-4.5 8.5L33 37v5H15v-5l3.5-6C15.8 29 14 26.5 14 22.5c0-4.7 3-9.1 8-13.3A3 3 0 0 1 24 4z"/><path class="cut" d="M27.5 13l2.3 1.8-6.6 9.2-2.3-1.7zM17 31.5h14v2.3H17z"/></symbol>
-  <symbol id="r" viewBox="0 0 48 48"><path d="M11 6h7v5h3V6h6v5h3V6h7v11l-4.5 4.5V33L37 38v4H11v-4l4.5-5V21.5L11 17z"/><path class="cut" d="M15.5 20h17v2.2h-17zM15.5 32h17v2.2h-17z"/></symbol>
-  <symbol id="q" viewBox="0 0 48 48"><path d="M24 4a3.2 3.2 0 0 1 1.8 5.8L30 19l6-7.2a3 3 0 1 1 3.3.8L35 31l2 7v4H11v-4l2-7-4.3-18.4a3 3 0 1 1 3.3-.8l6 7.2 4.2-9.2A3.2 3.2 0 0 1 24 4z"/><path class="cut" d="M13.5 30.5h21v2.3h-21z"/></symbol>
-  <symbol id="k" viewBox="0 0 48 48"><path d="M22 3h4v4h4v4h-4v4.5c2-1.7 4.3-2.5 6.7-2.5 5 0 8.3 3.5 8.3 8 0 4.6-3 7.6-7 10.5l2 6.5v4H12v-4l2-6.5c-4-2.9-7-5.9-7-10.5 0-4.5 3.3-8 8.3-8 2.4 0 4.7.8 6.7 2.5V11h-4V7h4z"/><path class="cut" d="M14 31h20v2.3H14zM22.9 18h2.2v10h-2.2z"/></symbol>

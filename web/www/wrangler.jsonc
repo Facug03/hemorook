@@ -1,8 +1,0 @@
-// The redirect from www. Published once with: bunx wrangler deploy --config www/wrangler.jsonc
-{
-  "name": "hemorook-www",
-  "main": "worker.js",
-  "compatibility_date": "2026-12-01",
-  "workers_dev": false,
-  "routes": [{ "pattern": "www.hemorook.com", "custom_domain": true }]
-}

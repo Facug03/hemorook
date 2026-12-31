@@ -57,6 +57,5 @@ file before choosing what to work on.
 
 ## Website
 
-`web/` is the landing page: the engine as WebAssembly, pages generated in Blood from `provenance/` and `log/`, and a small
-TypeScript client (bun, Biome). After changing `src/` or the network run `web/build.sh`; after changing only
-`provenance/` or `log/`, `web/build.sh --page`. See `web/README.md`.
+`web/` holds the engine as WebAssembly, the TypeScript client and its wrapper, and tests (bun, Biome). After changing
+`src/` or the network run `web/build.sh`. See `web/README.md`.
