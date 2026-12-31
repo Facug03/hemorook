@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/novelty-engine-banner.svg?v=2" alt="Novelty Engine — the engine behind Novelty" width="100%">
+  <img src="assets/novelty-engine-banner.jpg" alt="Novelty Engine — the engine behind Novelty" width="100%">
 </p>
 
 <p align="center">
