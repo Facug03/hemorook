@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="360" viewBox="0 0 1280 360" role="img" aria-labelledby="title desc">
+  <title id="title">Novelty Engine</title>
+  <desc id="desc">A cream rook resting in a hammock curve over a deep green chessboard horizon.</desc>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#12332b"/>
+      <stop offset="0.55" stop-color="#0c2420"/>
+      <stop offset="1" stop-color="#071714"/>
+    </linearGradient>
+    <pattern id="board" width="64" height="64" patternUnits="userSpaceOnUse">
+      <rect width="64" height="64" fill="#173f35"/>
+      <rect width="32" height="32" fill="#1d4a3e"/>
+      <rect x="32" y="32" width="32" height="32" fill="#1d4a3e"/>
+    </pattern>
+    <clipPath id="frame"><rect width="1280" height="360" rx="28"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1280" height="360" fill="url(#sky)"/>
+    <circle cx="1085" cy="78" r="118" fill="#e9c46a" opacity="0.16"/>
+    <circle cx="1085" cy="78" r="54" fill="#e9c46a"/>
+    <path d="M0 292 H1280 V360 H0 Z" fill="url(#board)" opacity="0.72"/>
+    <path d="M0 292 H1280" stroke="#8fb8a4" stroke-width="2" opacity="0.55"/>
+
+    <!-- hammock ropes -->
+    <path d="M828 150 L905 238" stroke="#d9c9a3" stroke-width="5" stroke-linecap="round"/>
+    <path d="M1070 150 L993 238" stroke="#d9c9a3" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="828" cy="150" r="8" fill="#e9c46a"/>
+    <circle cx="1070" cy="150" r="8" fill="#e9c46a"/>
+    <!-- hammock -->
+    <path d="M878 232 Q949 286 1020 232 L1002 258 Q949 296 896 258 Z" fill="#43b3ae"/>
+    <path d="M890 244 Q949 284 1008 244" fill="none" stroke="#f4ead2" stroke-width="5" stroke-linecap="round" opacity="0.8"/>
+
+    <!-- rook -->
+    <g fill="#f4ead2">
+      <path d="M902 96 h24 v24 h20 v-24 h24 v40 h-68 z"/>
+      <path d="M910 136 h52 l8 78 h-68 z"/>
+      <rect x="894" y="214" width="84" height="18" rx="5"/>
+    </g>
+    <path d="M920 158 h32 M922 182 h28" stroke="#12332b" stroke-width="7" stroke-linecap="round"/>
+    <!-- leaf -->
+    <path d="M958 82 q34 -28 54 -6 q-24 28 -54 6z" fill="#e9c46a"/>
+    <path d="M962 82 q24 -10 46 -6" fill="none" stroke="#12332b" stroke-width="4" stroke-linecap="round"/>
+
+    <text x="72" y="112" font-family="Georgia, 'Times New Roman', serif" font-size="72" font-weight="700" letter-spacing="1" fill="#f4ead2">Novelty Engine</text>
+    <text x="76" y="158" font-family="Arial, Helvetica, sans-serif" font-size="25" letter-spacing="4" fill="#a8cbb8">THE ENGINE BEHIND NOVELTY</text>
+    <path d="M76 190 H520" stroke="#43b3ae" stroke-width="5" stroke-linecap="round"/>
+    <text x="76" y="232" font-family="Arial, Helvetica, sans-serif" font-size="24" fill="#d8e6dc">A calm chess engine for studying openings,</text>
+    <text x="76" y="266" font-family="Arial, Helvetica, sans-serif" font-size="24" fill="#d8e6dc">drilling lines, and playing the position out.</text>
+    <g font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700">
+      <rect x="76" y="292" width="112" height="34" rx="17" fill="#f4ead2"/>
+      <text x="132" y="315" text-anchor="middle" fill="#12332b">UCI</text>
+      <rect x="202" y="292" width="150" height="34" rx="17" fill="none" stroke="#8fb8a4" stroke-width="2"/>
+      <text x="277" y="315" text-anchor="middle" fill="#d8e6dc">WEBASSEMBLY</text>
+      <rect x="366" y="292" width="132" height="34" rx="17" fill="none" stroke="#8fb8a4" stroke-width="2"/>
+      <text x="432" y="315" text-anchor="middle" fill="#d8e6dc">APACHE-2.0*</text>
+    </g>
+  </g>
+</svg>
