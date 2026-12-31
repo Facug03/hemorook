@@ -3,7 +3,7 @@ title: Learn from who won the game
 date: 2026-12-31
 area: evaluation
 status: kept
-evidence: net-result-1
+evidence: net-result-1, net-result-2
 ---
 
 ## Why
@@ -18,6 +18,8 @@ The records of our own games already kept the result. For those positions, 46% o
 
 A clear gain. It costs nothing when playing, since only the numbers inside the network change.
 
+Then a second network gave the result two fifths of the weight. It lost to the first one, so the share stays at one fifth.
+
 ## What next
 
-Try a larger share for the result. Then a new batch of games, played by this network.
+A new batch of games, played by this network.
