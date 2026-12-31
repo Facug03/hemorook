@@ -758,6 +758,15 @@ priv fn search(e: Env, mut w: Worker, lim: Limits, alpha0: i64, beta0: i64, dept
             }
         }
     }
+    if bm == 0 && excluded == 0 && !root {
+        // Nothing worked here, so the quiet move that led to this position was a good one.
+        let last = w.ss[ply - 1].mv
+        if last != 0 && !is_noisy(last) {
+            let bonus = imin(knob(e, K_BONUS_MUL) * depth - 100, knob(e, K_BONUS_MAX)) / 2
+            let before = pawn_threats(w.ps[ply - 1])
+            update_quiet(mut w, ply - 1, last, before, bonus)
+        }
+    }
     if excluded == 0 {
         let b = if best >= beta { B_LOWER } else if bm != 0 { B_EXACT } else { B_UPPER }
         if !in_check && (bm == 0 || !is_noisy(bm)) && !(b == B_LOWER && best <= ev) && !(b == B_UPPER && best >= ev) {
