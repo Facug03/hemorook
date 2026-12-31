@@ -3,6 +3,15 @@
 Every strength figure comes from a match against the version before the change, with its time control and 95% margin.
 The [decision log](https://hemorook.com/log) has the whole story, including what failed.
 
+## v0.5.0
+
+A network that learned from more of its own games.
+
+- **+21 ± 15 Elo against 0.4.0** at 8 seconds plus 0.08 a move, over 692 games, and **+16 ± 12 Elo** with a slower clock, 30 seconds plus 0.3 a move, over 870 games. No game was lost on time.
+- **A third batch of its own games in training: +9 ± 7 Elo** with 20,000 positions a move, over 4,370 games. They are now 46% of the 472 million positions. The network keeps its size and its speed.
+- **Scores shrink as pieces leave the board: +7 ± 6 Elo** with 20,000 positions a move, over 6,724 games. Ahead, the engine keeps pieces on; behind, it trades them.
+- **Lichess bot:** it also thinks on its opponent's time.
+
 ## v0.4.2
 
 Lasts longer in games without increment.
