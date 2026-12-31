@@ -370,7 +370,7 @@ priv fn play(e: Env, mut w: Worker, ply: u64, m: u64) {
 
 /// Monotonic time for the search clock. Native uses the system clock; the wasm wrapper replaces
 /// the layer with one over the browser clock, because `std.perf.now_ns` is always 0 there.
-pub service AnalysisClock default AnalysisClock.System {
+pub shareable service AnalysisClock default AnalysisClock.System {
     fn now() -> u64;
 }
 
