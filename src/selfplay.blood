@@ -80,7 +80,7 @@ priv fn play(e: hemorook.Env, mut w: hemorook.Worker, mut g: hemorook.Game, node
     1
 }
 
-pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, AnalysisClock } fails { std.sys.IoError } {
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, hemorook.AnalysisClock } fails { std.sys.IoError } {
     let a = std.os.args()
     if a.len() < 3 {
         std.sys.Stdio.eprintln("usage: selfplay SEED NODES MINUTES > OUT.bin")
