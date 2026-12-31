@@ -16,8 +16,8 @@ and changes between releases.
   `scripts/bench.expected` and pass `scripts/sprt.sh NEW OLD`. No strength claim without a match.
 - Before a release, play the new version against the last one with the usual clock and with a slower one
   (`TC=30+0.3`), since some changes only help in fast games. A repair release needs only a match for the repair.
-- When the middle number of the version changes (0.5.0, 0.6.0), also play Carp, pawnocchio and Velvet, 1,000 games
-  each. Fewer cannot show a gain of the size we make. Those matches show where we stand. Only a new version
+- Every second larger release (0.6.0, 0.8.0), also play Carp, pawnocchio and Velvet, 1,000 games each, and compare
+  with the last version that did. One release alone gains too little to see there. Those matches show where we stand. Only a new version
   against the one before it decides whether a change stays.
 - After touching threads or the table, run a search under `blood build --tsan`.
 - `src/net_data.blood` is generated: `scripts/embed.py nets/NAME.net`.
