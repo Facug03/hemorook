@@ -3,7 +3,7 @@ title: A third batch of our own games
 date: 2026-12-31
 area: evaluation
 status: kept
-evidence: net-own-3
+evidence: net-own-3, main-v12-040
 ---
 
 ## Why
@@ -18,8 +18,10 @@ The engine played itself for another five and a half hours on the desktop with i
 
 A gain. Both networks cost the same to run, so the match gave each side a fixed number of positions per move.
 
+On the clock, the engine with this network then beat the last release, 0.4.0. That match also counts the faster evaluation and the scores that shrink as pieces leave, which had shown no gain of their own against that release.
+
 The error on Lichess positions went up by 5% and the network still plays better. That measure had already misled us before. It does not say much about how well a network plays.
 
 ## What next
 
-Confirm it on the clock against the last release. Batches still help, so keep playing them. After that, let the network learn from how each game ended too.
+Confirm it with slower games. Batches still help, so keep playing them. After that, let the network learn from how each game ended too.
