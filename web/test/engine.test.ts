@@ -1,7 +1,7 @@
 // Checks the wasm build against a native binary (NATIVE=path, default ../build/hemorook), then plays
 // whole games. Every position goes to build/games.jsonl for check_games.py to replay.
 import { expect, test } from "bun:test";
-import { Engine, START } from "../client/engine";
+import { Engine, START, toWhitePov, toWinPercent } from "../client/engine";
 
 const at = (p: string) => new URL(p, import.meta.url).pathname;
 const native = process.env.NATIVE ?? at("../../build/hemorook");
@@ -50,26 +50,22 @@ test.each(PERFT)("depth 8 matches the native engine: %s", (fen) => {
 });
 
 // The fixed bench positions must visit the same nodes in wasm and native, and match the fingerprint.
-test(
-  "bench nodes match the native engine",
-  async () => {
-    const source = await Bun.file(at("../../src/uci.blood")).text();
-    const block = source.match(/priv const BENCH: \[str; 12\] = \[([\s\S]*?)\r?\n\]/)?.[1] ?? "";
-    const fens = [...block.matchAll(/"([^"]+)"/g)].map((m) => m[1] as string);
-    expect(fens).toHaveLength(12);
-    const nativeNodes = Number(uci("bench\n").match(/^(\d+) nodes/m)?.[1]);
-    const expected = Number((await Bun.file(at("../../scripts/bench.expected")).text()).trim());
-    expect(nativeNodes).toBe(expected);
-    let nodes = 0;
-    for (const fen of fens) {
-      engine.reset();
-      engine.position(fen, []);
-      nodes += engine.search(12, 0).nodes;
-    }
-    expect(nodes).toBe(nativeNodes);
-  },
-  120000,
-);
+test("bench nodes match the native engine", async () => {
+  const source = await Bun.file(at("../../src/uci.blood")).text();
+  const block = source.match(/priv const BENCH: \[str; 12\] = \[([\s\S]*?)\r?\n\]/)?.[1] ?? "";
+  const fens = [...block.matchAll(/"([^"]+)"/g)].map((m) => m[1] as string);
+  expect(fens).toHaveLength(12);
+  const nativeNodes = Number(uci("bench\n").match(/^(\d+) nodes/m)?.[1]);
+  const expected = Number((await Bun.file(at("../../scripts/bench.expected")).text()).trim());
+  expect(nativeNodes).toBe(expected);
+  let nodes = 0;
+  for (const fen of fens) {
+    engine.reset();
+    engine.position(fen, []);
+    nodes += engine.search(12, 0).nodes;
+  }
+  expect(nodes).toBe(nativeNodes);
+}, 120000);
 
 test.each([
   ["7k/5Q2/6K1/8/8/8/8/8 b - - 0 1", "stalemate"],
@@ -92,6 +88,100 @@ test("the third repetition ends the game", () => {
 test("bad input is refused", () => {
   expect(() => engine.position("x", [])).toThrow("bad FEN");
   expect(() => engine.position(START, ["e2e5"])).toThrow("illegal move");
+});
+
+test("analysis returns MultiPV lines with UCI and SAN", async () => {
+  engine.reset();
+  engine.position(START, []);
+  const info = await engine.analyze({ depth: 4, multipv: 3 });
+  console.log("analysis multipv:", JSON.stringify(info));
+  expect(info.done).toBe(true);
+  expect(info.depth).toBe(4);
+  expect(info.lines).toHaveLength(3);
+  expect(new Set(info.lines.map((l) => l.move)).size).toBe(3);
+  const legal = engine.state().legal;
+  for (const line of info.lines) {
+    expect(line.rank).toBeGreaterThan(0);
+    expect(line.uci[0]).toBe(line.move);
+    expect(line.san[0]).toBe(legal[line.move] ?? "");
+    expect(line.winPercent).toBeGreaterThanOrEqual(0);
+    expect(line.winPercent).toBeLessThanOrEqual(100);
+  }
+});
+
+test("analysis can evaluate one candidate move", async () => {
+  engine.reset();
+  engine.position(START, []);
+  const info = await engine.analyze({ depth: 4, searchMoves: ["e2e4"] });
+  console.log("analysis searchmoves:", JSON.stringify(info));
+  expect(info.best).toBe("e2e4");
+  expect(info.lines.every((l) => l.move === "e2e4")).toBe(true);
+  expect(info.lines[0]?.uci[0]).toBe("e2e4");
+  expect(info.lines[0]?.san[0]).toBe("e4");
+});
+
+test("analysis respects a hard time cap", async () => {
+  engine.reset();
+  engine.position(START, []);
+  const began = performance.now();
+  const info = await engine.analyze({ depth: 30, timeMs: 150 });
+  const elapsed = performance.now() - began;
+  console.log("analysis timed:", elapsed.toFixed(0), "ms", JSON.stringify({ ...info, lines: info.lines.slice(0, 1) }));
+  expect(info.done).toBe(true);
+  expect(info.timeMs).toBeGreaterThan(0);
+  expect(info.timeMs).toBeLessThan(5000);
+  expect(info.depth).toBeLessThan(30);
+  expect(elapsed).toBeLessThan(5000);
+  expect(info.lines.length).toBeGreaterThan(0);
+});
+
+test("analysis streams one update per depth", async () => {
+  engine.reset();
+  engine.position(START, []);
+  const depths: number[] = [];
+  const info = await engine.analyze({
+    depth: 3,
+    onInfo: (i) => depths.push(i.depth),
+  });
+  console.log("analysis stream depths:", depths.join(","));
+  expect(info.done).toBe(true);
+  expect(depths.length).toBeGreaterThanOrEqual(3);
+  for (let i = 1; i < depths.length; i++) expect(depths[i]).toBeGreaterThanOrEqual(depths[i - 1] ?? 0);
+});
+
+test("analysis can be cancelled without killing the engine", async () => {
+  engine.reset();
+  engine.position(START, []);
+  const ctl = new AbortController();
+  let asked = false;
+  const info = await engine.analyze({
+    depth: 25,
+    signal: ctl.signal,
+    onInfo: (i) => {
+      if (!asked && i.depth >= 2) {
+        asked = true;
+        ctl.abort();
+      }
+    },
+  });
+  console.log("analysis cancelled:", JSON.stringify({ depth: info.depth, done: info.done, best: info.best }));
+  expect(info.done).toBe(true);
+  expect(info.depth).toBeLessThan(25);
+  expect(info.lines.length).toBeGreaterThan(0);
+  engine.position(START, []);
+  expect(engine.search(1, 0).best).toHaveLength(4);
+});
+
+test("scores convert to White POV and win percent", () => {
+  const black = toWhitePov({ kind: "cp", value: 120 }, "b");
+  console.log(
+    "analysis conversion:",
+    JSON.stringify({ black, win: toWinPercent(black), even: toWinPercent({ kind: "cp", value: 0 }) }),
+  );
+  expect(black).toEqual({ kind: "cp", value: -120 });
+  expect(toWinPercent({ kind: "cp", value: 0 })).toBe(50);
+  expect(toWinPercent({ kind: "mate", value: 3 })).toBe(100);
+  expect(toWinPercent({ kind: "mate", value: -2 })).toBe(0);
 });
 
 test("whole games: against random moves with each colour, then against itself", async () => {

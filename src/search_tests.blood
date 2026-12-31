@@ -1,7 +1,7 @@
 namespace hemorook
 
 /// Searches `fen` after `moves` to `depth`, without the techniques in `off`; returns (best move, score).
-priv fn solve(fen: str, moves: str, depth: u64, off: u64) -> (str, i64) needs { std.sys.Stdio } fails { BadFen, BadNet } {
+priv fn solve(fen: str, moves: str, depth: u64, off: u64) -> (str, i64) needs { std.sys.Stdio, AnalysisClock } fails { BadFen, BadNet } {
     let e = Env.new(1, 1)?
     e.off = off
     let p = parse_fen(e.tb, fen)?
@@ -18,7 +18,7 @@ priv fn solve(fen: str, moves: str, depth: u64, off: u64) -> (str, i64) needs { 
 }
 
 test "finds forced mates and counts them right" {
-    provide { std.sys.Stdio.Null } {
+    provide { std.sys.Stdio.Null, AnalysisClock.System } {
         let a = solve("6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1", "", 4, 0)?
         assert a.0 == "d1d8" && a.1 == MATE - 1
         // Zugzwang: pruning can hide this one for a while, so nothing is pruned.
@@ -30,7 +30,7 @@ test "finds forced mates and counts them right" {
 }
 
 test "holds a lost position by perpetual check" {
-    provide { std.sys.Stdio.Null } {
+    provide { std.sys.Stdio.Null, AnalysisClock.System } {
         // Down a rook and facing mate in one: only Qe8+ Kh7 Qh5+ Kg8 and so on saves the game.
         let a = solve("6k1/6p1/8/7Q/8/8/qr6/7K w - - 0 1", "", 10, 0)?
         assert a.0 == "h5e8" && iabs(a.1) <= 2
@@ -38,14 +38,14 @@ test "holds a lost position by perpetual check" {
 }
 
 test "mate on the hundredth half-move beats the fifty-move rule" {
-    provide { std.sys.Stdio.Null } {
+    provide { std.sys.Stdio.Null, AnalysisClock.System } {
         let a = solve("7k/8/8/8/8/1r6/r7/7K b - - 99 80", "", 4, 0)?
         assert a.0 == "b3b1" && a.1 == MATE - 1
     }
 }
 
 test "draw rules: fifty moves, repetition, bare minor piece" {
-    provide { std.sys.Stdio.Null } {
+    provide { std.sys.Stdio.Null, AnalysisClock.System } {
         let a = solve("7k/8/8/8/8/8/R7/K7 w - - 99 80", "", 5, 0)?
         assert iabs(a.1) <= 2
         let b = solve("8/8/4k3/8/8/3NK3/8/8 w - - 0 1", "", 8, 0)?

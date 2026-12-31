@@ -2,12 +2,29 @@
 /// Text goes in and out as UTF-8 in buffers the page allocates with `blood_alloc`.
 namespace hemorook
 
+/// Browser clock for the analysis time cap: `host_now_ns` returns `performance.now()` in nanoseconds.
+priv shareable extern service AnalysisClockSys {
+    fn now_ns() -> u64 = "host_now_ns";
+}
+
+priv layer HostClock: AnalysisClock needs { AnalysisClockSys } {
+    fn now() -> u64 { AnalysisClockSys.now_ns() }
+}
+
 priv struct Engine {
     e: Env
     w: Worker
     g: Game
     /// The moves played so far, in standard notation.
     sans: Vec<str>
+    /// State of the step-by-step analysis, if one is running.
+    lim: Limits
+    d: u64
+    maxd: u64
+    prev: i64
+    started: u64
+    cancelled: bool
+    finished: bool
 }
 
 /// Builds the engine with a table of `mb` MiB. 0 means the network could not be read.
@@ -15,7 +32,11 @@ priv struct Engine {
 pub fn nv_new(mb: u32) -> u64 {
     let e = Env.new(mb.to_u64(), 1) catch { BadNet {} => return 0 }
     let p = parse_fen(e.tb, START_FEN) catch { BadFen {} => return 0 }
-    std.hot.box_new(Engine { e: move e, w: Worker.new(0), g: Game { pos: p, keys: [p.key] }, sans: [] })
+    std.hot.box_new(Engine {
+        e: move e, w: Worker.new(0), g: Game { pos: p, keys: [p.key] }, sans: [],
+        lim: Limits { soft: 0, hard: 0, depth: 0, nodes: 0, quiet: true },
+        d: 1, maxd: 1, prev: 0, started: 0, cancelled: false, finished: true
+    })
 }
 
 /// Forgets the previous game.
@@ -24,6 +45,8 @@ pub fn nv_reset(h: u64) {
     std.hot.with_box_mut<Engine, ()>(h, { mut x =>
         x.w.reset()
         x.e.tt.clear()
+        x.cancelled = false
+        x.finished = true
     })
 }
 
@@ -182,12 +205,12 @@ priv fn san(t: Tables, p: Pos, m: u64) -> str {
 @export("nv_search")
 pub fn nv_search(h: u64, depth: u32, nodes: u32, mut out: [u8]) -> u32 {
     let s = std.hot.with_box_mut<Engine, str>(h, { mut x =>
-        provide { std.sys.Stdio.Null } { run(mut x, depth.to_u64(), nodes.to_u64()) }
+        provide { std.sys.Stdio.Null, AnalysisClockSys, HostClock } { run(mut x, depth.to_u64(), nodes.to_u64()) }
     })
     copy_out(s, mut out)
 }
 
-priv fn run(mut x: Engine, depth: u64, nodes: u64) -> str needs { std.sys.Stdio } {
+priv fn run(mut x: Engine, depth: u64, nodes: u64) -> str needs { std.sys.Stdio, AnalysisClock } {
     x.e.stop.store(false, .Relaxed)
     let _ = x.e.tt.age.fetch_add(1, .Relaxed)
     x.e.nodes[0].store(0, .Relaxed)
@@ -203,6 +226,133 @@ priv fn run(mut x: Engine, depth: u64, nodes: u64) -> str needs { std.sys.Stdio 
         if i > 0 { s.push(" ") }
         s.push(san(x.e.tb, p, m))
         make_move(x.e.tb, mut p, m)
+    }
+    s
+}
+
+/// Starts a step-by-step search. `moves` limits the root to those UCI moves (empty means all);
+/// `multipv` asks for that many lines. Time is a hard cap in milliseconds. Returns 0, or 1 for
+/// a move that is not legal here.
+@export("nv_analyze_begin")
+pub fn nv_analyze_begin(h: u64, depth: u32, nodes: u32, time_ms: u32, multipv: u32, line: [u8]) -> u32 {
+    let s = std.bytes.to_str(line) ?? ""
+    std.hot.with_box_mut<Engine, u32>(h, { mut x =>
+        provide { AnalysisClockSys, HostClock } {
+            analysis_begin(mut x, depth.to_u64(), nodes.to_u64(), time_ms.to_u64(), multipv.to_u64(), s)
+        }
+    })
+}
+
+priv fn analysis_begin(mut x: Engine, depth: u64, nodes: u64, time_ms: u64, multipv: u64, moves: str) -> u32 needs { AnalysisClock } {
+    let allowed: Vec<u64> = []
+    for ms in moves.split(" ") {
+        if ms.is_empty() { continue }
+        let m = parse_move(x.e.tb, x.g.pos, ms)
+        if m == 0 { return 1 }
+        allowed.push(m)
+    }
+    x.w.skip.clear()
+    x.w.mskip.clear()
+    if allowed.len() > 0 {
+        let buf: [u32; 256] = [0; 256]
+        let n = gen_moves(x.e.tb, x.g.pos, mut buf, 0, true, true)
+        for i in 0..n {
+            let m = buf[i].to_u64()
+            let keep = false
+            for k in 0..allowed.len() { if allowed[k] == m { keep = true } }
+            if !keep { x.w.skip.push(m) }
+        }
+    }
+    x.w.multi = if multipv == 0 { 1 } else if multipv > MAX_PVS { MAX_PVS } else { multipv }
+    x.e.stop.store(false, .Relaxed)
+    x.e.hold.store(false, .Relaxed)
+    x.started = clock_ns()
+    x.e.start.store(x.started, .Relaxed)
+    let _ = x.e.tt.age.fetch_add(1, .Relaxed)
+    x.e.nodes[0].store(0, .Relaxed)
+    x.lim = Limits { soft: 0, hard: time_ms * 1000000, depth, nodes, quiet: true }
+    x.d = 1
+    x.prev = 0
+    let cap = MAX_PLY - 10
+    x.maxd = if depth == 0 { cap } else if depth > cap { cap } else { depth }
+    if depth == 0 && nodes == 0 && time_ms == 0 { x.maxd = 1 }
+    x.cancelled = false
+    x.finished = false
+    load_root(mut x.w, x.g)
+    analysis_start(x.e, mut x.w)
+    if x.w.best == 0 { x.finished = true }
+    0
+}
+
+/// Runs one more depth of the analysis and returns its report. Once `done 1` is in the report,
+/// call `nv_analyze_begin` again for a new search.
+@export("nv_analyze_step")
+pub fn nv_analyze_step(h: u64, mut out: [u8]) -> u32 {
+    let s = std.hot.with_box_mut<Engine, str>(h, { mut x =>
+        provide { AnalysisClockSys, HostClock } { analysis_step(mut x) }
+    })
+    copy_out(s, mut out)
+}
+
+/// Asks the running analysis to stop at the next depth boundary.
+@export("nv_analyze_stop")
+pub fn nv_analyze_stop(h: u64) {
+    std.hot.with_box_mut<Engine, ()>(h, { mut x =>
+        x.cancelled = true
+        x.e.stop.store(true, .Relaxed)
+    })
+}
+
+priv fn analysis_step(mut x: Engine) -> str needs { AnalysisClock } {
+    if !x.finished && !x.cancelled {
+        let now = clock_ns()
+        if x.lim.hard != 0 && now - x.started >= x.lim.hard {
+            x.finished = true
+        } else if x.d > x.maxd {
+            x.finished = true
+        } else {
+            let s = analysis_depth(x.e, mut x.w, x.lim, x.d, x.prev)
+            if x.e.stop.load(.Relaxed) {
+                x.finished = true
+            } else {
+                x.prev = s
+                x.d += 1
+                if x.d > x.maxd { x.finished = true }
+            }
+        }
+    } else {
+        x.finished = true
+    }
+    analysis_report(x)
+}
+
+priv fn analysis_report(x: Engine) -> str needs { AnalysisClock } {
+    let w = x.w
+    let el = (clock_ns() - x.started) / 1000000
+    let count = w.mpv_lines
+    let lines = if count > 0 { count } else if w.best != 0 { 1 } else { 0 }
+    let best = if count > 0 { w.mpv_pv[0].to_u64() } else { w.best }
+    let s = "done ${if x.finished { "1" } else { "0" }}\ndepth ${w.done_depth}\nnodes ${w.nodes}\ntime $el\nbest ${move_str(best)}\n"
+    let p0 = x.g.pos
+    for i in 0..lines {
+        let n: u64 = if count > 0 { w.mpv_n[i] } else { 1 }
+        let sc: i64 = if count > 0 { w.mpv_sc[i] } else { 0 }
+        let kind = if sc >= MATE_IN { "mate" } else if sc <= 0 - MATE_IN { "mate" } else { "cp" }
+        let value = if sc >= MATE_IN { (MATE - sc + 1) / 2 } else if sc <= 0 - MATE_IN { 0 - (MATE + sc) / 2 } else { sc }
+        let first: u64 = if count > 0 { w.mpv_pv[i * PV_ROW].to_u64() } else { w.best }
+        s.push("pv ${i + 1} $kind $value ${move_str(first)}")
+        let p = p0
+        let line_san = ""
+        for k in 0..n {
+            let m = if count > 0 && k < w.mpv_n[i] { w.mpv_pv[i * PV_ROW + k].to_u64() } else { first }
+            if m == 0 { break }
+            s.push(" ")
+            s.push(move_str(m))
+            if k > 0 { line_san.push(" ") }
+            line_san.push(san(x.e.tb, p, m))
+            make_move(x.e.tb, mut p, m)
+        }
+        s.push(" | $line_san\n")
     }
     s
 }

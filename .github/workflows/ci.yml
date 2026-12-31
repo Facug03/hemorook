@@ -4,6 +4,9 @@ on:
     branches: [main]
     tags: ["v*"]
   pull_request:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
@@ -13,7 +16,6 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-24.04, name: linux-x86_64 }
-          - { os: macos-15, name: macos-arm64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -34,6 +36,26 @@ jobs:
       - run: tar -czf "hemorook-${GITHUB_REF_NAME//\//-}-${{ matrix.name }}.tar.gz" -C build hemorook -C .. README.md LICENSE
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { name: "${{ matrix.name }}", path: "hemorook-*.tar.gz" }
+  macos:
+    if: github.event_name != 'pull_request'
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - run: scripts/get_blood.sh "$RUNNER_TEMP/blood" && echo "$RUNNER_TEMP/blood" >> "$GITHUB_PATH"
+      - run: blood check
+      - run: blood test --release
+      - run: blood build --opt 3 --lto thin -o build/hemorook
+      - run: python3 -m pip install --break-system-packages -q chess==2.1.0 && python3 scripts/check_uci.py build/hemorook
+      - run: python3 scripts/check_protocol.py build/hemorook
+      - name: The node count must match on every platform
+        run: |
+          ./build/hemorook bench | tee bench.out
+          test "$(cut -d' ' -f1 bench.out)" = "$(cat scripts/bench.expected)"
+      - run: tar -czf "hemorook-${GITHUB_REF_NAME//\//-}-macos-arm64.tar.gz" -C build hemorook -C .. README.md LICENSE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: "macos-arm64", path: "hemorook-*.tar.gz" }
   web:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -53,7 +75,7 @@ jobs:
         with: { name: "novelty-wasm", path: "web/build/site/novelty.wasm" }
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, web]
+    needs: [build, macos, web]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

@@ -9,6 +9,17 @@ interface Exports {
   nv_position(h: bigint, at: number, size: number): number;
   nv_state(h: bigint, out: number, size: number): number;
   nv_search(h: bigint, depth: number, nodes: number, out: number, size: number): number;
+  nv_analyze_begin(
+    h: bigint,
+    depth: number,
+    nodes: number,
+    timeMs: number,
+    multipv: number,
+    moves: number,
+    size: number,
+  ): number;
+  nv_analyze_step(h: bigint, out: number, size: number): number;
+  nv_analyze_stop(h: bigint): void;
   nv_perft(h: bigint, depth: number): bigint;
 }
 
@@ -34,9 +45,97 @@ export interface Thought {
   line: string[];
 }
 
+export type ScoreKind = "cp" | "mate";
+
+/** A score in centipawns or moves to mate. */
+export interface Score {
+  kind: ScoreKind;
+  value: number;
+}
+
+export interface AnalysisLine {
+  /** 1-based MultiPV rank. */
+  rank: number;
+  /** First move in UCI. */
+  move: string;
+  /** White's point of view. */
+  score: Score;
+  /** White's expected result, 0 to 100. */
+  winPercent: number;
+  /** Principal variation in UCI. */
+  uci: string[];
+  /** Principal variation in standard algebraic notation. */
+  san: string[];
+}
+
+export interface AnalysisInfo {
+  done: boolean;
+  depth: number;
+  nodes: number;
+  timeMs: number;
+  best: string;
+  lines: AnalysisLine[];
+}
+
+export interface AnalysisOptions {
+  depth?: number;
+  nodes?: number;
+  /** Hard cap in milliseconds. */
+  timeMs?: number;
+  /** Number of lines, 1 to 8. */
+  multipv?: number;
+  /** Only search these root moves (UCI). Empty means all legal moves. */
+  searchMoves?: readonly string[];
+  signal?: AbortSignal;
+  /** Called after every depth, and once more when the search ends. */
+  onInfo?: (info: AnalysisInfo) => void;
+}
+
+/** Turns a score for the side to move into one from White's point of view. */
+export function toWhitePov(score: Score, sideToMove: "w" | "b"): Score {
+  return sideToMove === "w" ? { kind: score.kind, value: score.value } : { kind: score.kind, value: -score.value };
+}
+
+/** White's expected result in percent from a White-POV score. */
+export function toWinPercent(score: Score): number {
+  if (score.kind === "mate") return score.value > 0 ? 100 : score.value < 0 ? 0 : 50;
+  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * score.value)) - 1);
+}
+
 export const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const OUT = 65536;
-const words = (s: string | undefined) => (s ? s.split(" ") : []);
+const words = (s: string | undefined) => (s ? s.split(" ").filter(Boolean) : []);
+
+function parseAnalysis(lines: string[], sideToMove: "w" | "b"): AnalysisInfo {
+  let done = false;
+  let depth = 0;
+  let nodes = 0;
+  let timeMs = 0;
+  let best = "";
+  const out: AnalysisLine[] = [];
+  for (const line of lines) {
+    if (line.startsWith("pv ")) {
+      const [left = "", right = ""] = line.split(" | ");
+      const ws = words(left);
+      const rank = Number(ws[1]);
+      const kind: ScoreKind = ws[2] === "mate" ? "mate" : "cp";
+      const value = Number(ws[3]);
+      const move = ws[4] ?? "";
+      const uci = ws.slice(5);
+      const san = words(right);
+      const white = toWhitePov({ kind, value }, sideToMove);
+      out.push({ rank, move, score: white, winPercent: toWinPercent(white), uci, san });
+      continue;
+    }
+    const [key, value] = words(line);
+    if (key === "done") done = value === "1";
+    else if (key === "depth") depth = Number(value);
+    else if (key === "nodes") nodes = Number(value);
+    else if (key === "time") timeMs = Number(value);
+    else if (key === "best") best = value ?? "";
+  }
+  return { done, depth, nodes, timeMs, best, lines: out };
+}
 
 export class Engine {
   readonly #x: Exports;
@@ -54,7 +153,9 @@ export class Engine {
   static async load(source: Response | BufferSource, mb = 16): Promise<Engine> {
     const mod =
       source instanceof Response ? await WebAssembly.compileStreaming(source) : await WebAssembly.compile(source);
-    const { exports } = await WebAssembly.instantiate(mod, {});
+    const { exports } = await WebAssembly.instantiate(mod, {
+      env: { host_now_ns: () => BigInt(Math.round(performance.now() * 1000)) * 1000n },
+    });
     return new Engine(exports as unknown as Exports, mb);
   }
 
@@ -102,6 +203,30 @@ export class Engine {
       nodes: Number(visited),
       line: words(line),
     };
+  }
+
+  /**
+   * Searches depth by depth, yielding between depths so the caller can stream results and cancel.
+   * At least one of depth, nodes or timeMs should be given.
+   */
+  async analyze(options: AnalysisOptions = {}): Promise<AnalysisInfo> {
+    const { depth = 0, nodes = 0, timeMs = 0, multipv = 1, searchMoves = [], signal, onInfo } = options;
+    const sideToMove = this.state().fen.split(" ")[1] === "b" ? "b" : "w";
+    const text = new TextEncoder().encode(searchMoves.join(" "));
+    const at = this.#alloc(Math.max(text.length, 1));
+    if (text.length) new Uint8Array(this.#x.memory.buffer, at, text.length).set(text);
+    const err = this.#x.nv_analyze_begin(this.#h, depth, nodes, timeMs, multipv, at, text.length);
+    this.#x.blood_free(at, Math.max(text.length, 1));
+    if (err) throw new Error("illegal search move");
+    for (;;) {
+      if (signal?.aborted) this.#x.nv_analyze_stop(this.#h);
+      const size = this.#x.nv_analyze_step(this.#h, this.#out, OUT);
+      if (!size) throw new Error("analysis output too large");
+      const info = parseAnalysis(this.#lines(size), sideToMove);
+      onInfo?.(info);
+      if (info.done) return info;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
   }
 
   reset(): void {
