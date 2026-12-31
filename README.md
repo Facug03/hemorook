@@ -141,4 +141,4 @@ build/mix 262144 train/data/all.bin train/data/self.bin > train/data/mixed.bin  
 - [fastchess](https://github.com/Disservin/fastchess) and the Stockfish opening books, for the test matches.
 - The [Chess Programming Wiki](https://www.chessprogramming.org/), where most of these ideas are written down.
 
-[MIT](LICENSE)
+Licence: modifications and additions in novelty-engine are licensed under [Apache-2.0](LICENSE). The original Hemorook code remains under the [MIT licence](LICENSE-MIT); see [NOTICE](NOTICE).
