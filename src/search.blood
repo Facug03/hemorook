@@ -236,6 +236,22 @@ priv fn check_squares(e: Env, p: Pos) -> [u64; 6] {
 @inline(always)
 priv fn is_direct_check(p: Pos, checks: [u64; 6], m: u64) -> bool { checks[p.at(m_from(m)) % 6] & bit(m_to(m)) != 0 }
 
+/// For each kind of piece, the squares where something cheaper attacks it.
+@inline
+priv fn cheaper_attacks(e: Env, p: Pos, pawns: u64) -> [u64; 6] {
+    let them = p.stm ^ 1
+    let occ = p.occ()
+    let minors = pawns
+    let scan = p.pieces(them, KNIGHT)
+    while scan != 0 { minors |= KNIGHT_ATT[scan.trailing_zeros() & 63]; scan = pop_low(scan) }
+    scan = p.pieces(them, BISHOP)
+    while scan != 0 { minors |= bishop_att(e.tb, scan.trailing_zeros(), occ); scan = pop_low(scan) }
+    let rooks = minors
+    scan = p.pieces(them, ROOK)
+    while scan != 0 { rooks |= rook_att(e.tb, scan.trailing_zeros(), occ); scan = pop_low(scan) }
+    [0, pawns, pawns, minors, rooks, 0]
+}
+
 /// Quiet history is split by whether the from and to squares are attacked by pawns.
 @inline(always)
 priv fn hist_at(stm: u64, m: u64, threats: u64) -> u64 {
@@ -793,6 +809,7 @@ priv fn search(e: Env, mut w: Worker, lim: Limits, alpha0: i64, beta0: i64, dept
 
 @inline @overflow(wrap)
 priv fn score_moves(e: Env, mut w: Worker, ply: u64, from: u64, end: u64, threats: u64, killer: u64, checks: [u64; 6]) {
+    let bad = cheaper_attacks(e, w.ps[ply], threats)
     for i in from..end {
         let m = w.mv[i].to_u64()
         let v = if is_noisy(m) {
@@ -800,7 +817,11 @@ priv fn score_moves(e: Env, mut w: Worker, ply: u64, from: u64, end: u64, threat
         } else {
             // A check that does not lose the piece is worth an early look.
             let check = is_direct_check(w.ps[ply], checks, m) && see_ge(e.tb, w.ps[ply], m, 0)
-            quiet_score(e, w, ply, m, threats) + (if m == killer { 20000 } else { 0 }) + (if check { 12000 } else { 0 })
+            let t = w.ps[ply].at(m_from(m)) % 6
+            let worth: i64 = if t == QUEEN { 12000 } else if t == ROOK { 8000 } else { 5000 }
+            let flee: i64 = if bad[t] & bit(m_from(m)) != 0 { worth } else { 0 }
+            let hang: i64 = if bad[t] & bit(m_to(m)) != 0 { worth } else { 0 }
+            quiet_score(e, w, ply, m, threats) + flee - hang + (if m == killer { 20000 } else { 0 }) + (if check { 12000 } else { 0 })
         }
         w.sc[i] = pack(v, m)
     }

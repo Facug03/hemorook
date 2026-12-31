@@ -4,7 +4,7 @@
 
 ## search: improving
 
-Nine techniques earn their place, three more are slightly ahead without a verdict, and two look useless. Tuning the numbers of the search together gave a clear gain. A second round of tuning found nothing we could measure. Since then, rewarding a good reply and looking early at safe checks gave small gains.
+Nine techniques earn their place, three more are slightly ahead without a verdict, and two look useless. Tuning the numbers of the search together gave a clear gain. A second round of tuning found nothing we could measure. Since then, rewarding a good reply, looking early at safe checks and minding cheaper attackers gave gains.
 
 What would change this: a new network, a faster engine, or longer time controls.
 
