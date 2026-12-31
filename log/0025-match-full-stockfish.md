@@ -27,6 +27,8 @@ The version with a network twice as wide scored lower than that in its 100 games
 
 That version then played 1,000 more games against full Stockfish. Its score lands halfway between those two short runs, so both had been luck. It wins one game in fifty, draws two in five and loses the rest. That is the first solid measure of how far the goal is.
 
+The next version, 0.5.0, learned from a third batch of its own games and played the same 1,000. It lost fewer and drew more, a little better overall. The step is still within chance, but this time it agrees with the matches between the two versions.
+
 ## What next
 
 Play 1,000 games with every version that looks clearly stronger, and read nothing into fewer. Repeat it with more time per move, where Stockfish should gain the most.
