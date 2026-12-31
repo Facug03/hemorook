@@ -7,7 +7,7 @@ engine:
   protocol: "uci"
   ponder: false          # shared vCPUs: thinking on the opponent's time burns the CPU allowance
   uci_options:
-    Move Overhead: 300     # a move takes about 270 ms of the clock to reach Lichess, whatever the engine does
+    Move Overhead: 700     # about 270 ms are lost on the way to Lichess; the rest is margin for long games without increment
     Threads: 2
     Hash: 512
   draw_or_resign:

@@ -36,7 +36,7 @@ Then add `build/hemorook` as a UCI engine in Cute Chess, En Croissant, Banksia o
 |---|--:|---|
 | `Hash` | 16 | Memory for the transposition table, in MB |
 | `Threads` | 1 | Search threads |
-| `Move Overhead` | 20 | Milliseconds kept in reserve on every move |
+| `Move Overhead` | 10 | Milliseconds each move loses on its way to the server or the interface |
 | `Ponder` | false | Think on the opponent's time |
 
 `DevOff` switches search techniques off one by one. It exists for testing.
