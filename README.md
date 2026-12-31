@@ -117,7 +117,7 @@ On Linux, [`train/gpu`](train/gpu/src/main.blood) does the same on a graphics ca
 
 ```sh
 cd train/gpu && blood build --opt 3 -o ../../build/train-gpu && cd ../..
-build/train-gpu train/data/all.bin nets/new.net 1024 600000 0.001 32   # the last number splits each batch
+build/train-gpu train/data/all.bin nets/new.net 1024 600000 0.001 32 0.2   # 32 splits each batch; the result of a game counts for 0.2
 ```
 
 The current network also learned from the engine's own games. To add some, before training:

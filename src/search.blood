@@ -224,6 +224,18 @@ priv fn bump(mut h: i16, bonus: i64) {
     h = (v + bonus - v * iabs(bonus) / 16384).to_i16()
 }
 
+/// The squares from which each kind of piece would check the other king.
+@inline
+priv fn check_squares(e: Env, p: Pos) -> [u64; 6] {
+    let k = p.king(p.stm ^ 1)
+    let b = bishop_att(e.tb, k, p.occ())
+    let r = rook_att(e.tb, k, p.occ())
+    [0, KNIGHT_ATT[k], b, r, b | r, 0]
+}
+
+@inline(always)
+priv fn is_direct_check(p: Pos, checks: [u64; 6], m: u64) -> bool { checks[p.at(m_from(m)) % 6] & bit(m_to(m)) != 0 }
+
 /// Quiet history is split by whether the from and to squares are attacked by pawns.
 @inline(always)
 priv fn hist_at(stm: u64, m: u64, threats: u64) -> u64 {
@@ -622,13 +634,15 @@ priv fn search(e: Env, mut w: Worker, lim: Limits, alpha0: i64, beta0: i64, dept
     let nq: u64 = 0
     let nc: u64 = 0
     let skip_quiets = false
+    let checks: [u64; 6] = [0; 6]
     let scored = false
     let dropped = false
     let i = base
     while i < end {
         if i == first && !scored {
             scored = true
-            score_moves(e, mut w, ply, first, end, threats, killer)
+            checks = check_squares(e, w.ps[ply])
+            score_moves(e, mut w, ply, first, end, threats, killer, checks)
         }
         if skip_quiets && !dropped {
             dropped = true
@@ -648,7 +662,7 @@ priv fn search(e: Env, mut w: Worker, lim: Limits, alpha0: i64, beta0: i64, dept
         if m == excluded { continue }
         count += 1
         let hs: i64 = if noisy { w.caph[cap_at(w.ps[ply], m)].to_i64() }
-            else if i <= first && m == tm { quiet_score(e, w, ply, m, threats) }
+            else if (i <= first && m == tm) || is_direct_check(w.ps[ply], checks, m) { quiet_score(e, w, ply, m, threats) }
             else { ms - (if m == killer { 20000 } else { 0 }) }
         let red = e.lmr[(imin(depth, 63) * 64 + imin(count, 63)).to_u64()]
 
@@ -778,13 +792,15 @@ priv fn search(e: Env, mut w: Worker, lim: Limits, alpha0: i64, beta0: i64, dept
 }
 
 @inline @overflow(wrap)
-priv fn score_moves(e: Env, mut w: Worker, ply: u64, from: u64, end: u64, threats: u64, killer: u64) {
+priv fn score_moves(e: Env, mut w: Worker, ply: u64, from: u64, end: u64, threats: u64, killer: u64, checks: [u64; 6]) {
     for i in from..end {
         let m = w.mv[i].to_u64()
         let v = if is_noisy(m) {
             GOOD_CAP + noisy_score(w, ply, m)
         } else {
-            quiet_score(e, w, ply, m, threats) + (if m == killer { 20000 } else { 0 })
+            // A check that does not lose the piece is worth an early look.
+            let check = is_direct_check(w.ps[ply], checks, m) && see_ge(e.tb, w.ps[ply], m, 0)
+            quiet_score(e, w, ply, m, threats) + (if m == killer { 20000 } else { 0 }) + (if check { 12000 } else { 0 })
         }
         w.sc[i] = pack(v, m)
     }
