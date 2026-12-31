@@ -141,7 +141,7 @@ priv fn limits(g: Game, ws: Vec<str>, overhead: u64) -> Limits {
 }
 
 /// Runs one search on every worker, then reports the best move.
-priv fn run_search(e: Env, ws: Vec<Mutex<Worker>>, g: Game, lim: Limits, done: Atomic<bool>) needs { std.sys.Stdio, std.tasks.Tasks } {
+priv fn run_search(e: Env, ws: Vec<Mutex<Worker>>, g: Game, lim: Limits, done: Atomic<bool>) needs { std.sys.Stdio, std.tasks.Tasks, AnalysisClock } {
     let n = ws.len()
     if n == 1 {
         ws[0].with { mut w =>
@@ -182,7 +182,7 @@ priv fn waits(s: str) -> bool {
     false
 }
 
-priv fn go(e: Env, ws: Vec<Mutex<Worker>>, g: Game, lim: Limits, hold: bool, mut inp: Input) -> Option<str> needs { std.sys.Stdio, std.tasks.Tasks } {
+priv fn go(e: Env, ws: Vec<Mutex<Worker>>, g: Game, lim: Limits, hold: bool, mut inp: Input) -> Option<str> needs { std.sys.Stdio, std.tasks.Tasks, AnalysisClock } {
     e.stop.store(false, .Relaxed)
     e.hold.store(hold, .Relaxed)
     e.start.store(std.perf.now_ns(), .Relaxed)
@@ -240,7 +240,7 @@ priv const BENCH: [str; 12] = [
 ]
 
 /// Fixed-depth search over fixed positions: the node count fingerprints the search.
-pub fn bench(e: Env, depth: u64) needs { std.sys.Stdio } {
+pub fn bench(e: Env, depth: u64) needs { std.sys.Stdio, AnalysisClock } {
     let w = Worker.new(0)
     let nodes: u64 = 0
     let t0 = std.perf.now_ns()
@@ -283,7 +283,7 @@ priv fn drop_workers(move ws: Vec<Mutex<Worker>>) {
 
 priv fn clampu(x: u64, lo: u64, hi: u64) -> u64 { if x < lo { lo } else if x > hi { hi } else { x } }
 
-pub fn uci_loop(move first: Vec<str>) needs { std.sys.Stdio, std.tasks.Tasks } {
+pub fn uci_loop(move first: Vec<str>) needs { std.sys.Stdio, std.tasks.Tasks, AnalysisClock } {
     let threads: u64 = 1
     let overhead: u64 = 10
     let e = Env.new(16, 1) catch { BadNet {} => {
