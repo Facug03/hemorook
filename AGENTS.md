@@ -14,9 +14,11 @@ and changes between releases.
 
 - A change that should not alter play must keep the `bench` node count. One that does must update
   `scripts/bench.expected` and pass `scripts/sprt.sh NEW OLD`. No strength claim without a match.
-- Before a release, play the new version against the last one three ways: with the usual clock, with a slower one
-  (`TC=30+0.3`), since some changes only help in fast games, and both against the same outside engines. Those
-  matches show where we stand. Only a new version against the one before it decides whether a change stays.
+- Before a release, play the new version against the last one with the usual clock and with a slower one
+  (`TC=30+0.3`), since some changes only help in fast games. A repair release needs only a match for the repair.
+- When the middle number of the version changes (0.5.0, 0.6.0), also play Carp, pawnocchio and Velvet, 1,000 games
+  each. Fewer cannot show a gain of the size we make. Those matches show where we stand. Only a new version
+  against the one before it decides whether a change stays.
 - After touching threads or the table, run a search under `blood build --tsan`.
 - `src/net_data.blood` is generated: `scripts/embed.py nets/NAME.net`.
 - Blood has no formatter yet. Match the surrounding code; `scripts/lint.sh` checks the basics.
