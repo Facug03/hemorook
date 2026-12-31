@@ -153,10 +153,23 @@ pub struct Worker {
     pub acc: Vec<i16>
     pub acc_ok: Vec<bool>
     pub rebuilt: Rebuilt
+    /// Analysis only (wasm): number of root lines, root moves to skip, and their storage.
+    pub multi: u64
+    pub skip: Vec<u64>
+    pub mskip: Vec<u64>
+    pub mpv_sc: Vec<i64>
+    pub mpv_pv: Vec<u32>
+    pub mpv_n: Vec<u64>
+    pub mpv_lines: u64
+    pub tmp_sc: Vec<i64>
+    pub tmp_pv: Vec<u32>
+    pub tmp_n: Vec<u64>
 }
 
 priv const PC_NONE: u64 = 768
 priv const CORR_N: u64 = 16384
+pub const MAX_PVS: u64 = 8
+pub const PV_ROW: u64 = MAX_PLY + 8
 
 pub fn Worker.new(id: u64) -> Worker {
     Worker {
@@ -183,7 +196,17 @@ pub fn Worker.new(id: u64) -> Worker {
         nmp_min: 0,
         acc: Vec.filled((MAX_PLY + 8) * 2 * HL, 0),
         acc_ok: Vec.filled(MAX_PLY + 8, false),
-        rebuilt: Rebuilt.new()
+        rebuilt: Rebuilt.new(),
+        multi: 1,
+        skip: [],
+        mskip: [],
+        mpv_sc: Vec.filled(MAX_PVS, 0),
+        mpv_pv: Vec.filled(MAX_PVS * PV_ROW, 0),
+        mpv_n: Vec.filled(MAX_PVS, 0),
+        mpv_lines: 0,
+        tmp_sc: Vec.filled(MAX_PVS, 0),
+        tmp_pv: Vec.filled(MAX_PVS * PV_ROW, 0),
+        tmp_n: Vec.filled(MAX_PVS, 0)
     }
 }
 
@@ -646,6 +669,16 @@ priv fn search(e: Env, mut w: Worker, lim: Limits, alpha0: i64, beta0: i64, dept
         }
         i += 1
         if m == excluded { continue }
+        if root && w.skip.len() > 0 {
+            let gone = false
+            for q in 0..w.skip.len() { if w.skip[q] == m { gone = true } }
+            if gone { continue }
+        }
+        if root && w.mskip.len() > 0 {
+            let gone = false
+            for q in 0..w.mskip.len() { if w.mskip[q] == m { gone = true } }
+            if gone { continue }
+        }
         count += 1
         let hs: i64 = if noisy { w.caph[cap_at(w.ps[ply], m)].to_i64() }
             else if i <= first && m == tm { quiet_score(e, w, ply, m, threats) }
@@ -900,6 +933,101 @@ pub fn think(e: Env, mut w: Worker, lim: Limits) needs { std.sys.Stdio } {
         d += 1
     }
     e.nodes[w.id].store(w.nodes, .Relaxed)
+}
+
+/// Prepares a worker for step-by-step analysis without changing `think`. `w.skip` filters root
+/// moves and `w.multi` asks for that many lines through `w.mskip`.
+pub fn analysis_start(e: Env, mut w: Worker) {
+    w.nodes = 0
+    w.best = 0
+    w.score = 0
+    w.sp = 0
+    w.nmp_min = 0
+    w.done_depth = 0
+    w.mpv_lines = 0
+    w.mskip.clear()
+    std.slice.fill(mut w.root_nodes, 0)
+    for i in 0..w.ss.len() { w.ss[i] = Stk { eval: 0, mv: 0, pc_to: PC_NONE, killer: 0, excluded: 0, fails: 0 } }
+    w.acc_ok[0] = false
+    let n = gen_moves(e.tb, w.ps[0], mut w.mv, 0, true, true)
+    if n == 0 { return }
+    w.best = w.mv[0].to_u64()
+}
+
+priv fn record_line(mut w: Worker, at: u64, s: i64) {
+    let n = w.pvn[0]
+    w.tmp_sc[at] = s
+    w.tmp_n[at] = n
+    for k in 0..n { w.tmp_pv[at * PV_ROW + k] = w.pv[k] }
+}
+
+priv fn commit_lines(mut w: Worker, n: u64) {
+    w.mpv_lines = n
+    for i in 0..n {
+        w.mpv_sc[i] = w.tmp_sc[i]
+        w.mpv_n[i] = w.tmp_n[i]
+        for k in 0..w.tmp_n[i] { w.mpv_pv[i * PV_ROW + k] = w.tmp_pv[i * PV_ROW + k] }
+    }
+}
+
+/// Searches one iteration at depth `d`, with `prev` for aspiration. A search stopped part-way
+/// keeps the lines of the last depth that finished. Returns the score of the first line.
+pub fn analysis_depth(e: Env, mut w: Worker, lim: Limits, d: u64, prev: i64) -> i64 {
+    w.seldepth = 0
+    let multi = if w.multi == 0 { 1 } else if w.multi > MAX_PVS { MAX_PVS } else { w.multi }
+    if multi > 1 {
+        w.mskip.clear()
+        let line: u64 = 0
+        let first_mv: u64 = 0
+        let rd = d.to_i64()
+        while line < multi {
+            let s = search(e, mut w, lim, 0 - INF, INF, imax(rd, 1), 0, false)
+            if e.stop.load(.Relaxed) {
+                w.mskip.clear()
+                return prev
+            }
+            let n = w.pvn[0]
+            if n == 0 { break }
+            record_line(mut w, line, s)
+            let mv = w.pv[0].to_u64()
+            if line == 0 { first_mv = mv }
+            w.mskip.push(mv)
+            line += 1
+        }
+        w.mskip.clear()
+        if line == 0 { return prev }
+        commit_lines(mut w, line)
+        w.best = first_mv
+        w.score = w.mpv_sc[0]
+        w.done_depth = d
+        return w.mpv_sc[0]
+    }
+    let delta: i64 = 12
+    let lo = if d >= 4 { imax(prev - delta, 0 - INF) } else { 0 - INF }
+    let hi = if d >= 4 { imin(prev + delta, INF) } else { INF }
+    let rd = d.to_i64()
+    let s: i64 = prev
+    loop {
+        s = search(e, mut w, lim, lo, hi, imax(rd, 1), 0, false)
+        if e.stop.load(.Relaxed) { return prev }
+        if s <= lo {
+            hi = (lo + hi) / 2
+            lo = imax(s - delta, 0 - INF)
+            rd = d.to_i64()
+        } else if s >= hi {
+            hi = imin(s + delta, INF)
+            if rd > d.to_i64() - 3 { rd -= 1 }
+        } else { break }
+        delta += delta / 2
+        if delta > 600 { lo = 0 - INF; hi = INF }
+    }
+    let nb = if w.pvn[0] > 0 { w.pv[0].to_u64() } else { w.best }
+    if nb != 0 { w.best = nb }
+    w.score = s
+    record_line(mut w, 0, s)
+    commit_lines(mut w, 1)
+    w.done_depth = d
+    s
 }
 
 priv fn print_info(e: Env, w: Worker, d: u64, s: i64, el: u64) needs { std.sys.Stdio } {
