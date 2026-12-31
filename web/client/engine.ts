@@ -153,7 +153,9 @@ export class Engine {
   static async load(source: Response | BufferSource, mb = 16): Promise<Engine> {
     const mod =
       source instanceof Response ? await WebAssembly.compileStreaming(source) : await WebAssembly.compile(source);
-    const { exports } = await WebAssembly.instantiate(mod, {});
+    const { exports } = await WebAssembly.instantiate(mod, {
+      env: { host_now_ns: () => BigInt(Math.round(performance.now() * 1000)) * 1000n },
+    });
     return new Engine(exports as unknown as Exports, mb);
   }
 

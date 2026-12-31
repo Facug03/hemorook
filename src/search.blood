@@ -368,13 +368,28 @@ priv fn play(e: Env, mut w: Worker, ply: u64, m: u64) {
     w.acc_ok[ply + 1] = false
 }
 
+@target(os: "wasm")
+priv shareable extern service AnalysisClockSys {
+    fn now_ns() -> u64 = "host_now_ns";
+}
+
+/// Monotonic nanoseconds. `std.perf.now_ns` is always 0 on freestanding wasm, so the browser
+/// build imports the host clock declared by the wrapper.
+pub fn clock_ns() -> u64 {
+    if std.os.target() is .Wasm {
+        provide { AnalysisClockSys } { AnalysisClockSys.now_ns() }
+    } else {
+        std.perf.now_ns()
+    }
+}
+
 @cold
 priv fn poll(e: Env, w: Worker, lim: Limits) {
     e.nodes[w.id].store(w.nodes, .Relaxed)
     if w.id != 0 { return }
     if lim.nodes != 0 && w.nodes >= lim.nodes { e.stop.store(true, .Relaxed) }
     if lim.hard != 0 && !e.hold.load(.Relaxed)
-        && std.perf.now_ns() - e.start.load(.Relaxed) >= lim.hard { e.stop.store(true, .Relaxed) }
+        && clock_ns() - e.start.load(.Relaxed) >= lim.hard { e.stop.store(true, .Relaxed) }
 }
 
 /// Ordering keys hold `score << 16 | move`, so selection touches a single array.

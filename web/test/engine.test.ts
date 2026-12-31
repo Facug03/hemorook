@@ -128,7 +128,9 @@ test("analysis respects a hard time cap", async () => {
   const elapsed = performance.now() - began;
   console.log("analysis timed:", elapsed.toFixed(0), "ms", JSON.stringify({ ...info, lines: info.lines.slice(0, 1) }));
   expect(info.done).toBe(true);
+  expect(info.timeMs).toBeGreaterThan(0);
   expect(info.timeMs).toBeLessThan(5000);
+  expect(info.depth).toBeLessThan(30);
   expect(elapsed).toBeLessThan(5000);
   expect(info.lines.length).toBeGreaterThan(0);
 });
