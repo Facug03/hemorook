@@ -17,8 +17,9 @@ and changes between releases.
 - Before a release, play the new version against the last one with the usual clock and with a slower one
   (`TC=30+0.3`), since some changes only help in fast games. A repair release needs only a match for the repair.
 - Every second larger release (0.6.0, 0.8.0), also play Carp, pawnocchio and Velvet, 1,000 games each, and compare
-  with the last version that did. One release alone gains too little to see there. Those matches show where we stand. Only a new version
-  against the one before it decides whether a change stays.
+  with the last version that did. One release alone gains too little to see there. It can run after the release,
+  when the machine is free. Those matches show where we stand. Only a new version against the one before it
+  decides whether a change stays.
 - After touching threads or the table, run a search under `blood build --tsan`.
 - `src/net_data.blood` is generated: `scripts/embed.py nets/NAME.net`.
 - Blood has no formatter yet. Match the surrounding code; `scripts/lint.sh` checks the basics.
