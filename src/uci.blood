@@ -2,7 +2,7 @@
 /// and `isready` are answered at once.
 namespace hemorook
 
-pub const VERSION: str = "0.4.1"
+pub const VERSION: str = "0.4.2"
 
 pub struct Game {
     pub pos: Pos

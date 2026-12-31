@@ -3,6 +3,13 @@
 Every strength figure comes from a match against the version before the change, with its time control and 95% margin.
 The [decision log](https://hemorook.com/log) has the whole story, including what failed.
 
+## v0.4.2
+
+Lasts longer in games without increment.
+
+- **Better planning for delays.** 0.4.1 still lost on time on Lichess in very long games without increment. The engine now saves clock for the delay of the next 30 moves, instead of 100, but may set aside more of what is left. With almost no delay it plays as well as an engine that saves nothing: +1 ± 5 Elo at 20 seconds without increment, over 4,446 games. All ten losses on time in that match were by the other side.
+- **`Move Overhead` is now 10 by default,** and means what a move really loses on its way. Raise it if your server is far from the site you play on.
+
 ## v0.4.1
 
 Stops losing on time, and thinks faster.
