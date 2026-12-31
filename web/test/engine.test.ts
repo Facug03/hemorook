@@ -5,7 +5,7 @@ import { Engine, START } from "../client/engine";
 
 const at = (p: string) => new URL(p, import.meta.url).pathname;
 const native = process.env.NATIVE ?? at("../../build/hemorook");
-const engine = await Engine.load(await Bun.file(at("../build/site/hemorook.wasm")).arrayBuffer());
+const engine = await Engine.load(await Bun.file(at("../build/site/novelty.wasm")).arrayBuffer());
 
 const PERFT: [string, number][] = [
   [START, 5],

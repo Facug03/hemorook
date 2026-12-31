@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 export PATH="$HOME/.blood/bin:$PATH"
-[ "${1:-}" = --client ] && [ -f build/site/hemorook.wasm ] || ./build-wasm.sh
+[ "${1:-}" = --client ] && [ -f build/site/novelty.wasm ] || ./build-wasm.sh
 [ -d node_modules ] || bun install --frozen-lockfile
 mkdir -p build/site/fonts
 rm -f build/site/*.js

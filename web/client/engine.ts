@@ -4,12 +4,12 @@ interface Exports {
   __wasm_call_ctors?: () => void;
   blood_alloc(size: number, align: number): number;
   blood_free(at: number, size: number): void;
-  hk_new(mb: number): bigint;
-  hk_reset(h: bigint): void;
-  hk_position(h: bigint, at: number, size: number): number;
-  hk_state(h: bigint, out: number, size: number): number;
-  hk_search(h: bigint, depth: number, nodes: number, out: number, size: number): number;
-  hk_perft(h: bigint, depth: number): bigint;
+  nv_new(mb: number): bigint;
+  nv_reset(h: bigint): void;
+  nv_position(h: bigint, at: number, size: number): number;
+  nv_state(h: bigint, out: number, size: number): number;
+  nv_search(h: bigint, depth: number, nodes: number, out: number, size: number): number;
+  nv_perft(h: bigint, depth: number): bigint;
 }
 
 export type Status = "play" | "checkmate" | "stalemate" | "material" | "fifty" | "repetition";
@@ -46,7 +46,7 @@ export class Engine {
   private constructor(x: Exports, mb: number) {
     this.#x = x;
     x.__wasm_call_ctors?.();
-    this.#h = x.hk_new(mb);
+    this.#h = x.nv_new(mb);
     if (this.#h === 0n) throw new Error("the network did not load");
     this.#out = this.#alloc(OUT);
   }
@@ -72,13 +72,13 @@ export class Engine {
     const bytes = new TextEncoder().encode(`${fen}|${moves.join(" ")}`);
     const at = this.#alloc(bytes.length);
     new Uint8Array(this.#x.memory.buffer, at, bytes.length).set(bytes);
-    const err = this.#x.hk_position(this.#h, at, bytes.length);
+    const err = this.#x.nv_position(this.#h, at, bytes.length);
     this.#x.blood_free(at, bytes.length);
     if (err) throw new Error(err === 1 ? "bad FEN" : "illegal move");
   }
 
   state(): State {
-    const [fen = "", status, check, legal, sans] = this.#lines(this.#x.hk_state(this.#h, this.#out, OUT));
+    const [fen = "", status, check, legal, sans] = this.#lines(this.#x.nv_state(this.#h, this.#out, OUT));
     return {
       fen,
       status: status as Status,
@@ -90,7 +90,7 @@ export class Engine {
 
   /** Searches to a depth or a node budget; 0 means no limit, so give at least one. */
   search(depth: number, nodes: number): Thought {
-    const size = this.#x.hk_search(this.#h, depth, nodes, this.#out, OUT);
+    const size = this.#x.nv_search(this.#h, depth, nodes, this.#out, OUT);
     const [best = "", score, work, line] = this.#lines(size);
     const [kind, value] = words(score);
     const [reached, visited] = words(work);
@@ -105,10 +105,10 @@ export class Engine {
   }
 
   reset(): void {
-    this.#x.hk_reset(this.#h);
+    this.#x.nv_reset(this.#h);
   }
 
   perft(depth: number): number {
-    return Number(this.#x.hk_perft(this.#h, depth));
+    return Number(this.#x.nv_perft(this.#h, depth));
   }
 }

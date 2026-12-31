@@ -11,16 +11,16 @@ priv struct Engine {
 }
 
 /// Builds the engine with a table of `mb` MiB. 0 means the network could not be read.
-@export("hk_new")
-pub fn hk_new(mb: u32) -> u64 {
+@export("nv_new")
+pub fn nv_new(mb: u32) -> u64 {
     let e = Env.new(mb.to_u64(), 1) catch { BadNet {} => return 0 }
     let p = parse_fen(e.tb, START_FEN) catch { BadFen {} => return 0 }
     std.hot.box_new(Engine { e: move e, w: Worker.new(0), g: Game { pos: p, keys: [p.key] }, sans: [] })
 }
 
 /// Forgets the previous game.
-@export("hk_reset")
-pub fn hk_reset(h: u64) {
+@export("nv_reset")
+pub fn nv_reset(h: u64) {
     std.hot.with_box_mut<Engine, ()>(h, { mut x =>
         x.w.reset()
         x.e.tt.clear()
@@ -28,8 +28,8 @@ pub fn hk_reset(h: u64) {
 }
 
 /// Sets the position from "FEN|move move ...". 0 when it worked, 1 for a bad FEN, 2 for an illegal move.
-@export("hk_position")
-pub fn hk_position(h: u64, line: [u8]) -> u32 {
+@export("nv_position")
+pub fn nv_position(h: u64, line: [u8]) -> u32 {
     let s = std.bytes.to_str(line) ?? ""
     let parts: Vec<str> = []
     for x in s.split("|") { parts.push(x.clone()) }
@@ -56,8 +56,8 @@ priv fn play_line(mut x: Engine, fen: str, moves: str) -> u32 {
 }
 
 /// Writes five lines: FEN, status, 1 if in check, legal moves as "e2e4=e4", and the moves played.
-@export("hk_state")
-pub fn hk_state(h: u64, mut out: [u8]) -> u32 {
+@export("nv_state")
+pub fn nv_state(h: u64, mut out: [u8]) -> u32 {
     let s = std.hot.with_box_mut<Engine, str>(h, { mut x => describe(x) })
     copy_out(s, mut out)
 }
@@ -179,8 +179,8 @@ priv fn san(t: Tables, p: Pos, m: u64) -> str {
 
 /// Searches to a depth or a node budget (0 = no limit; give one). Writes four lines:
 /// best move, "cp N" or "mate N" for the side to move, "depth nodes", and the main line in SAN.
-@export("hk_search")
-pub fn hk_search(h: u64, depth: u32, nodes: u32, mut out: [u8]) -> u32 {
+@export("nv_search")
+pub fn nv_search(h: u64, depth: u32, nodes: u32, mut out: [u8]) -> u32 {
     let s = std.hot.with_box_mut<Engine, str>(h, { mut x =>
         provide { std.sys.Stdio.Null } { run(mut x, depth.to_u64(), nodes.to_u64()) }
     })
@@ -208,8 +208,8 @@ priv fn run(mut x: Engine, depth: u64, nodes: u64) -> str needs { std.sys.Stdio 
 }
 
 /// Leaf count to `depth`, to check the build against the native engine.
-@export("hk_perft")
-pub fn hk_perft(h: u64, depth: u32) -> u64 {
+@export("nv_perft")
+pub fn nv_perft(h: u64, depth: u32) -> u64 {
     std.hot.with_box_mut<Engine, u64>(h, { mut x => perft(x.e.tb, x.g.pos, depth.to_u64()) })
 }
 

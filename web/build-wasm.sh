@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compiles the engine to web/build/site/hemorook.wasm. The engine sources are copied, never edited:
+# Compiles the engine to web/build/site/novelty.wasm. The engine sources are copied, never edited:
 # the exports need an `ffi` manifest that the native package has no use for.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -16,5 +16,5 @@ cp wasm/package.blood "$pkg/"
 cp wasm/web.blood "$pkg/src/"
 for f in bitboard position movegen see tt search nnue net_data uci; do cp "../src/$f.blood" "$pkg/src/"; done
 cd "$pkg"
-blood build hemorook --target wasm32-unknown-unknown --emit cdylib --opt 3 --lto thin -o ../site/hemorook.wasm
-ls -l ../site/hemorook.wasm
+blood build hemorook --target wasm32-unknown-unknown --emit cdylib --opt 3 --lto thin -o ../site/novelty.wasm
+ls -l ../site/novelty.wasm

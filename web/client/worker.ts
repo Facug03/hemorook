@@ -8,7 +8,7 @@ export type Request = { id: number; moves: string[] } & (
 export type Reply = { id: number; state: State; thought: Thought | null } | { id: number; error: string };
 
 const reply = (r: Reply) => postMessage(r);
-const engine = fetch("hemorook.wasm").then((r) => {
+const engine = fetch("novelty.wasm").then((r) => {
   if (!r.ok) throw new Error(`the engine file answered ${r.status}`);
   return Engine.load(r);
 });
