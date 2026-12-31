@@ -2,7 +2,7 @@
 /// and `isready` are answered at once.
 namespace hemorook
 
-pub const VERSION: str = "0.4.1"
+pub const VERSION: str = "0.4.2"
 
 pub struct Game {
     pub pos: Pos
@@ -124,8 +124,9 @@ priv fn limits(g: Game, ws: Vec<str>, overhead: u64) -> Limits {
         } else {
             // Every move to come pays the overhead too. When the increment does not cover it, keep some time for that.
             if inc < overhead {
-                let keep = (overhead - inc) * 100
-                left -= if keep < left / 2 { keep } else { left / 2 }
+                let keep = (overhead - inc) * 30
+                let most = left * 8 / 10
+                left -= if keep < most { keep } else { most }
             }
             base = left / 30 + inc * 3 / 4
             cap = left * 45 / 100
@@ -284,7 +285,7 @@ priv fn clampu(x: u64, lo: u64, hi: u64) -> u64 { if x < lo { lo } else if x > h
 
 pub fn uci_loop(move first: Vec<str>) needs { std.sys.Stdio, std.tasks.Tasks } {
     let threads: u64 = 1
-    let overhead: u64 = 20
+    let overhead: u64 = 10
     let e = Env.new(16, 1) catch { BadNet {} => {
         say("info string embedded network is damaged")
         return
@@ -312,7 +313,7 @@ pub fn uci_loop(move first: Vec<str>) needs { std.sys.Stdio, std.tasks.Tasks } {
             say("id author Facundo Gonzalez")
             say("option name Hash type spin default 16 min 1 max 65536")
             say("option name Threads type spin default 1 min 1 max 256")
-            say("option name Move Overhead type spin default 20 min 0 max 5000")
+            say("option name Move Overhead type spin default 10 min 0 max 5000")
             say("option name Ponder type check default false")
             say("option name Clear Hash type button")
             say("option name DevOff type spin default 0 min 0 max 65535")
@@ -362,7 +363,7 @@ pub fn uci_loop(move first: Vec<str>) needs { std.sys.Stdio, std.tasks.Tasks } {
 
 test "keeps time for the delay of the moves to come when there is no increment" {
     let g = Game { pos: parse_fen(Tables.new(), START_FEN)?, keys: [] }
-    for (clock, ms) in [("180200 btime 9", 5333u64), ("10200 btime 9", 166u64), ("180200 btime 9 winc 2000", 7500u64)] {
+    for (clock, ms) in [("180200 btime 9", 5800u64), ("10200 btime 9", 133u64), ("180200 btime 9 winc 2000", 7500u64)] {
         assert limits(g, "go wtime $clock".split(" "), 200).soft / 1000000 == ms
     }
 }
