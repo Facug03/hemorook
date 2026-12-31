@@ -46,8 +46,11 @@ jobs:
       - run: scripts/get_blood.sh "$RUNNER_TEMP/blood" && echo "$RUNNER_TEMP/blood" >> "$GITHUB_PATH"
       - run: blood build --opt 3 --lto thin -o build/hemorook
       - run: web/build.sh
-      - run: bun run lint && NATIVE=../build/hemorook bun test
+      - name: Lint, and check perft and bench nodes against the native build
+        run: bun run lint && NATIVE=../build/hemorook bun test
         working-directory: web
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: "novelty-wasm", path: "web/build/site/novelty.wasm" }
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [build, web]
@@ -59,11 +62,12 @@ jobs:
         with: { path: src, persist-credentials: false }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: { merge-multiple: true }
-      - run: sha256sum hemorook-*.tar.gz > SHA256SUMS
+      - run: mv novelty.wasm "novelty-${GITHUB_REF_NAME}.wasm"
+      - run: sha256sum hemorook-*.tar.gz novelty-*.wasm > SHA256SUMS
       - name: Notes come from the changelog, which must have this version
         run: |
           awk -v tag="$GITHUB_REF_NAME" '/^## /{on = $2 == tag; next} on' src/CHANGELOG.md > notes.md
           grep -q . notes.md
           cat src/.github/release.md >> notes.md
-      - run: gh release create "$GITHUB_REF_NAME" hemorook-*.tar.gz SHA256SUMS --notes-file notes.md --repo "$GITHUB_REPOSITORY"
+      - run: gh release create "$GITHUB_REF_NAME" hemorook-*.tar.gz novelty-*.wasm SHA256SUMS --notes-file notes.md --repo "$GITHUB_REPOSITORY"
         env: { GH_TOKEN: "${{ github.token }}" }

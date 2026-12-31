@@ -49,6 +49,28 @@ test.each(PERFT)("depth 8 matches the native engine: %s", (fen) => {
   });
 });
 
+// The fixed bench positions must visit the same nodes in wasm and native, and match the fingerprint.
+test(
+  "bench nodes match the native engine",
+  async () => {
+    const source = await Bun.file(at("../../src/uci.blood")).text();
+    const block = source.match(/priv const BENCH: \[str; 12\] = \[([\s\S]*?)\r?\n\]/)?.[1] ?? "";
+    const fens = [...block.matchAll(/"([^"]+)"/g)].map((m) => m[1] as string);
+    expect(fens).toHaveLength(12);
+    const nativeNodes = Number(uci("bench\n").match(/^(\d+) nodes/m)?.[1]);
+    const expected = Number((await Bun.file(at("../../scripts/bench.expected")).text()).trim());
+    expect(nativeNodes).toBe(expected);
+    let nodes = 0;
+    for (const fen of fens) {
+      engine.reset();
+      engine.position(fen, []);
+      nodes += engine.search(12, 0).nodes;
+    }
+    expect(nodes).toBe(nativeNodes);
+  },
+  120000,
+);
+
 test.each([
   ["7k/5Q2/6K1/8/8/8/8/8 b - - 0 1", "stalemate"],
   ["6rk/5Npp/8/8/8/8/8/6K1 b - - 0 1", "checkmate"],

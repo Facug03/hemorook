@@ -8,7 +8,7 @@
   <a href="https://blood-lang.org/">The Blood language</a>
 </p>
 
-**Novelty Engine** is the chess engine being shaped for [Novelty](https://github.com/The-Insouciance/chess-novelty), a calm opening-study site. The goal is not another rating-chasing monster. It is an engine that can sit inside a study session: check a line, explain the position with an evaluation, play the other side at a human-ish strength, and stay out of the way.
+**Novelty Engine** is a Blood chess engine built for [Novelty](https://github.com/The-Insouciance/chess-novelty), a calm opening-study site. It checks lines, explains positions with an evaluation, and can play the other side at study-friendly strength, with a WebAssembly build for the browser.
 
 It is a fork of [Hemorook](https://github.com/Facug03/hemorook) by Facundo Gonzalez, a chess engine written from scratch in [Blood](https://blood-lang.org/) with a neural network trained by its own trainer, also in Blood. Novelty Engine keeps that core and adapts it for the browser and for learning.
 
@@ -45,7 +45,7 @@ The native engine speaks UCI, so it also runs in Cute Chess, En Croissant, Banks
 You need Blood 0.0.25 on Apple silicon or x86-64 Linux with AVX2 and BMI2. The script downloads that exact version and checks its hash. Building also needs Clang 16 or newer: `xcode-select --install` on a Mac, `sudo apt install clang lld` on Ubuntu 24.04 or newer.
 
 ```sh
-git clone https://github.com/itssljk/novelty-engine && cd novelty-engine
+git clone https://github.com/The-Insouciance/novelty-engine && cd novelty-engine
 scripts/get_blood.sh ~/blood-0.0.25 && export PATH=~/blood-0.0.25:$PATH
 blood build --opt 3 --lto thin -o build/novelty-engine
 build/novelty-engine bench             # the first number must match scripts/bench.expected
@@ -60,7 +60,7 @@ build/novelty-engine bench             # the first number must match scripts/ben
 
 ## Build for the web
 
-There is no prebuilt WebAssembly release yet. [`web/`](web/README.md) is source: building it needs Blood 0.0.25, `wasm-ld`, and Bun, and `./build.sh` in that folder outputs to `build/site`. The browser build is single-threaded with a smaller table, so it plays weaker than the native engine at equal thinking time. For a study tool, that is fine.
+Versioned releases attach the browser build as `novelty-<tag>.wasm` for Novelty to vendor pinned. [`web/`](web/README.md) is its source: building it needs Blood 0.0.25, `wasm-ld`, and Bun, and `./build.sh` in that folder outputs to `build/site`. The browser build is single-threaded with a smaller table, so it plays weaker than the native engine at equal thinking time. For a study tool, that is fine.
 
 ## Work on it
 
