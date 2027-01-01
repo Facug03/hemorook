@@ -3,7 +3,7 @@ title: Mind the cheaper attacker
 date: 2026-12-31
 area: search
 status: kept
-evidence: cheaper-1
+evidence: cheaper-1, main-cheaper-050
 ---
 
 ## Why
@@ -17,6 +17,8 @@ Before ordering the quiet moves, the engine finds the squares attacked by someth
 ## Result
 
 A clear gain in a few thousand games, with no cost in speed that we could measure.
+
+On the clock, the engine with this change beat the last release, 0.5.0. That match also counts the earlier gains since that release.
 
 ## What next
 
