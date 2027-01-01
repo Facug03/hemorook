@@ -7,11 +7,13 @@
                                            COMMIT=HASH in the environment if ENGINE is not from HEAD
   provenance.py experiment LOG id=X area=search idea="..." [commit=HASH] [void="why it does not count"]
                                            record one match between two builds from the runner's output
+  provenance.py rival NAME LOG...          record the games of one version against another engine, added up
   provenance.py report                     print both, plus lines per model from the commit trailers
 
 A session is one row in provenance/sessions.jsonl, replaced when recorded again. A gauntlet is one
 row in provenance/results.jsonl. An experiment is one row in provenance/experiments.jsonl, cited by
-the decisions in log/. The gauntlet takes any UCI engine, so engines built by other
+the decisions in log/. Games against another engine are one row in provenance/rivals.jsonl for each version
+and engine, replaced when recorded again. The gauntlet takes any UCI engine, so engines built by other
 models, other harnesses or by hand are measured with the same ruler.
 """
 import collections
@@ -28,7 +30,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SESSIONS, RESULTS = ROOT / "provenance/sessions.jsonl", ROOT / "provenance/results.jsonl"
-EXPERIMENTS = ROOT / "provenance/experiments.jsonl"
+EXPERIMENTS, RIVALS = ROOT / "provenance/experiments.jsonl", ROOT / "provenance/rivals.jsonl"
 AREAS = ("search", "evaluation", "speed", "testing", "tooling", "site")
 TRAILER = re.compile(r"^Assisted-by: (.+?)(?:/(\S+))? \[(.+?)\]", re.M)
 # Reference opponents: never change these rows, add new ones, or old results stop comparing.
@@ -129,6 +131,26 @@ def experiment(log, args):
     print(json.dumps(row))
 
 
+def rival(name, logs):
+    seen, wld, pairs, late = set(), [0, 0, 0], [0] * 5, 0
+    for log in logs:
+        text = pathlib.Path(log).read_text()
+        seen.add(re.findall(r"Results of hemorook-(\S+) vs (\S+) \(([^,]+),", text)[-1])
+        wld = [a + int(b) for a, b in zip(wld, re.findall(r"Wins: (\d+), Losses: (\d+), Draws: (\d+)", text)[-1])]
+        pairs = [a + int(b) for a, b in zip(pairs, re.findall(r"Ptnml\(0-2\): \[([\d, ]+)\]", text)[-1].split(","))]
+        late += len(re.findall(r"Finished game .*on time", text))
+    if len(seen) != 1 or sum(wld) != 2 * sum(pairs):
+        raise SystemExit(f"not finished matches of one version, engine and clock: {seen}, {wld}, {pairs}")
+    version, _, tc = seen.pop()
+    row = {"version": version, "rival": name, "date": datetime.date.fromtimestamp(max(map(os.path.getmtime, logs))).isoformat(),
+           "tc": tc, "w": wld[0], "l": wld[1], "d": wld[2], "pairs": pairs, "time_losses": late}
+    old = rows(RIVALS)
+    at = next((i for i, r in enumerate(old) if (r["version"], r["rival"]) == (version, name)), len(old))
+    old[at:at + 1] = [row]
+    RIVALS.write_text("".join(json.dumps(r) + "\n" for r in old))
+    print(json.dumps(row))
+
+
 def elo(s):
     s = min(max(s, 1e-3), 1 - 1e-3)
     return -400 * math.log10(1 / s - 1)
@@ -193,6 +215,7 @@ def report():
 cmd = sys.argv[1:]
 if cmd[:1] == ["session"] and len(cmd) == 2: session(cmd[1])
 elif cmd[:1] == ["experiment"] and len(cmd) >= 5: experiment(cmd[1], cmd[2:])
+elif cmd[:1] == ["rival"] and len(cmd) >= 3: rival(cmd[1], cmd[2:])
 elif cmd[:1] == ["gauntlet"] and len(cmd) == 3: gauntlet(cmd[1], cmd[2])
 elif cmd == ["report"]: report()
 else: raise SystemExit(__doc__)

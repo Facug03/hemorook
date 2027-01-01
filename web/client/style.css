@@ -549,6 +549,10 @@ td:last-child {
   stroke: var(--red-piece);
   stroke-width: 2px;
 }
+.progress .even {
+  stroke: var(--ink-2);
+  stroke-width: 1px;
+}
 .progress circle {
   fill: var(--red-piece);
   stroke: var(--ground);
@@ -556,6 +560,9 @@ td:last-child {
 }
 .progress td:last-child {
   white-space: nowrap;
+}
+.rival th:nth-child(2) {
+  width: 40%;
 }
 .brand a {
   display: flex;

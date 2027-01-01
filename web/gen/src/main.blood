@@ -57,6 +57,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } {
         slots.insert("versions", versions_html(rows)?)
         slots.insert("marks", marks_html(rows)?)
         slots.insert("fallback", games_html(games)?)
+        slots.insert("rivals", rivals_html(lines_of("${a[1]}/rivals.jsonl")?)?)
         slots.insert("total", count_in(games, "total")?)
         slots.insert("stopped", count_in(games, "stopped")?)
         slots.insert("pieces", std.sys.Fs.read_text("${a[0]}/pieces.svg")?)
@@ -359,7 +360,7 @@ priv fn progress_html(rows: Vec<str>) -> str fails { std.json.Bad } {
 }
 
 /// Where `t` falls between `lo` and `hi`, as a percentage.
-priv fn across(t: f64, lo: f64, hi: f64) -> str { fixed2((t - lo) / (hi - lo) * 100.0) }
+pub fn across(t: f64, lo: f64, hi: f64) -> str { fixed2((t - lo) / (hi - lo) * 100.0) }
 
 priv fn version_row(v: Version, lo: f64, hi: f64) -> str {
     let r = v.rating

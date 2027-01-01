@@ -41,6 +41,76 @@ pub fn marks_html(rows: Vec<str>) -> str fails { std.json.Bad } {
     s
 }
 
+/// Hemorook's share of the points against one engine, in percent, with its 95% margin.
+priv struct Share {
+    version: str
+    rival: str
+    score: str
+    at: f64
+    margin: f64
+}
+
+/// The margin comes from pairs of games: both games of a pair start from the same opening, so they are not independent.
+priv fn read_share(row: str) -> Share fails { std.json.Bad } {
+    let c = std.json.Cursor.new(row)
+    let n: f64 = 0.0
+    let sum: f64 = 0.0
+    let squares: f64 = 0.0
+    for i in 0..5 {
+        let count = c.field("pairs")?.index(i)?.as_f64()?
+        let share = i.to_f64() * 25.0
+        n += count
+        sum += count * share
+        squares += count * share * share
+    }
+    let at = sum / n
+    Share {
+        version: escape(c.field("version")?.as_str()?),
+        rival: escape(c.field("rival")?.as_str()?),
+        score: "<td>${c.field("w")?.as_u64()?}</td><td>${c.field("d")?.as_u64()?}</td><td>${c.field("l")?.as_u64()?}</td>",
+        at,
+        margin: 1.96 * std.f64.sqrt((squares / n - at * at) / n)
+    }
+}
+
+/// One table per engine, in the order of the file, with a row for each version that played it.
+pub fn rivals_html(rows: Vec<str>) -> str fails { std.json.Bad } {
+    let all: Vec<Share> = []
+    let lo: f64 = 50.0
+    let hi: f64 = 50.0
+    for r in rows {
+        let v = read_share(r)?
+        lo = std.f64.min(lo, v.at - v.margin)
+        hi = std.f64.max(hi, v.at + v.margin)
+        all.push(v)
+    }
+    lo = std.f64.floor(lo / 10.0) * 10.0
+    hi = std.f64.ceil(hi / 10.0) * 10.0
+    let s = ""
+    let last = ""
+    for v in all {
+        if v.rival != last {
+            if !last.is_empty() { s.push("</tbody></table>\n") }
+            s.push("<table class=\"progress rival\"><caption>${v.rival}</caption>\n<thead><tr><th scope=\"col\">Version</th>")
+            s.push("<th scope=\"col\"><span><i>${lo.to_i64()}%</i><i>${hi.to_i64()}%</i></span></th><th scope=\"col\">Won</th><th scope=\"col\">Drawn</th>")
+            s.push("<th scope=\"col\">Lost</th><th scope=\"col\">Points</th></tr></thead><tbody>\n")
+            last = v.rival.clone()
+        }
+        let whole = "${fixed1(v.at)}% ± ${fixed1(v.margin)}"
+        s.push("<tr><th scope=\"row\">${v.version}</th><td><svg aria-hidden=\"true\"><rect width=\"100%\" height=\"100%\"/>")
+        s.push("<line class=\"even\" x1=\"${across(50.0, lo, hi)}%\" x2=\"${across(50.0, lo, hi)}%\" y1=\"0\" y2=\"100%\"/>")
+        s.push("<line x1=\"${across(v.at - v.margin, lo, hi)}%\" x2=\"${across(v.at + v.margin, lo, hi)}%\" y1=\"50%\" y2=\"50%\"/>")
+        s.push("<circle cx=\"${across(v.at, lo, hi)}%\" cy=\"50%\" r=\"6\"/></svg></td>${v.score}<td>$whole</td></tr>\n")
+    }
+    if !last.is_empty() { s.push("</tbody></table>\n") }
+    s
+}
+
+priv fn fixed1(x: f64) -> str {
+    let c = std.f64.round(x * 10.0).to_u64()
+    "${c / 10}.${c % 10}"
+}
+
 /// The picked games of one version, written out move by move.
 pub fn games_html(text: str) -> str fails { std.json.Bad } {
     let s = "<div class=\"notes\">\n"
@@ -76,4 +146,15 @@ test "one mark per game, newest version shown" {
 test "games are written out without JavaScript" {
     let html = games_html("{\"picks\":[{\"title\":\"T\",\"text\":\"A.\",\"white\":false,\"opponent\":\"SF\",\"san\":\"e4 e5 Nf3\"}]}")?
     assert html.contains("Hemorook has red.") && html.contains("1. e4 e5 2. Nf3 ")
+}
+
+test "games against another engine become a share of the points" {
+    let a = "{\"version\":\"0.1.0\",\"rival\":\"X 1\",\"w\":32,\"l\":65,\"d\":203,\"pairs\":[6,42,81,21,0]}"
+    let b = "{\"version\":\"0.2.0\",\"rival\":\"X 1\",\"w\":170,\"l\":165,\"d\":665,\"pairs\":[10,105,263,114,8]}"
+    let c = "{\"version\":\"0.2.0\",\"rival\":\"Y 2\",\"w\":2,\"l\":0,\"d\":0,\"pairs\":[0,0,0,0,1]}"
+    let html = rivals_html([a, b, c])?
+    assert html.split("<table").len() == 3 && html.split("</table>").len() == 3
+    assert html.contains("<td>32</td><td>203</td><td>65</td><td>44.5% ± 2.9</td>")
+    assert html.contains("<td>170</td><td>665</td><td>165</td><td>50.3% ± 1.7</td>")
+    assert html.contains("100.0% ± 0.0")
 }

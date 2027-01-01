@@ -40,6 +40,7 @@ Trailers say who; `scripts/provenance.py` says how much and how well:
   path or output is copied.
 - `gauntlet NAME ENGINE` plays any UCI engine against fixed Stockfish opponents, so engines from different models,
   harnesses or people share one ruler. Keep the machine idle, and compare rows only at the same TC.
+- `rival NAME LOG...` adds up the games of one version against another engine, such as Carp, for the strength page.
 - `scripts/games.py SHA256` then picks that version's games for the site's strength page. See `web/README.md`.
 - `report` prints it all, with the website counted apart from the engine.
 

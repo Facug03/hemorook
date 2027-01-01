@@ -26,7 +26,7 @@ else
   echo "Lichess did not answer: the rating is the last one read, if any" >&2
 fi
 home_date=$(git log -1 --date=short --format=%ad -- page/index.html ../provenance/sessions.jsonl ../provenance/results.jsonl ../log)
-strength_date=$(git log -1 --date=short --format=%ad -- page/strength.html ../provenance/results.jsonl ../provenance/games)
+strength_date=$(git log -1 --date=short --format=%ad -- page/strength.html ../provenance/results.jsonl ../provenance/rivals.jsonl ../provenance/games)
 build/site-gen page ../provenance "${REPO_URL:-https://github.com/Facug03/hemorook}" "${SITE_URL:-https://hemorook.com}" "$home_date" "${strength_date:-$home_date}" build/site build/commits.tsv build/lichess.jsonl ../log/areas.md ../log/0*.md
 find build/site -type f -exec chmod 644 {} +
 du -sh build/site
