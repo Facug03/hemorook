@@ -3,7 +3,7 @@ title: Tune the search numbers a third time
 date: 2027-01-01
 area: search
 status: kept
-evidence: tune-3, tune-3-clock
+evidence: tune-3, tune-3-clock, main-tuned-050-slow
 ---
 
 ## Why
@@ -22,7 +22,9 @@ The values kept are the average of the last third of the run.
 
 The largest gain in the search since the first tuning. The engine now gives up sooner on quiet moves that come late or look far from enough, and looks less at losing captures.
 
-On a clock the gain is still clear, but smaller than with a fixed number of positions. Part of it may only suit the short searches the numbers were tuned with. The match with more time will tell.
+On a clock the gain is still clear, but smaller than with a fixed number of positions.
+
+With almost four times the clock, the engine with these numbers also beat the last release, 0.5.0. That match counts every gain since that release, so it shows that together they hold when the engine thinks longer.
 
 The old settings may also be why the second tuning found nothing.
 
