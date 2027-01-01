@@ -22,6 +22,8 @@ The values kept are the average of the last third of the run.
 
 The largest gain in the search since the first tuning. The engine now gives up sooner on quiet moves that come late or look far from enough, and looks less at losing captures.
 
+On a clock the gain is still clear, but smaller than with a fixed number of positions. Part of it may only suit the short searches the numbers were tuned with. The match with more time will tell.
+
 The old settings may also be why the second tuning found nothing.
 
 ## What next

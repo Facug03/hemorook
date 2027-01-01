@@ -2,9 +2,9 @@
 
 "Ceiling suspected" needs at least three different ideas in a row that failed their test. It is a suspicion, not a proof.
 
-## search: slowing
+## search: improving
 
-Nine techniques earn their place, three more are slightly ahead without a verdict, and two look useless. Tuning the numbers of the search together gave a clear gain. A second round of tuning found nothing we could measure. Since then, rewarding a good reply, looking early at safe checks and minding cheaper attackers gave gains. The six ideas after those did not.
+Nine techniques earn their place, three more are slightly ahead without a verdict, and two look useless. Tuning the numbers of the search together gave a clear gain. A second round of tuning found nothing we could measure. Since then, rewarding a good reply, looking early at safe checks and minding cheaper attackers gave gains. The six ideas after those did not. A third round of tuning, with more games and better settings, gave a clear gain.
 
 What would change this: a new network, a faster engine, or longer time controls.
 
