@@ -167,18 +167,20 @@ priv fn rnd(mut x: u64) -> u64 {
     z ^ (z >> 31)
 }
 
-/// Adam over `[from, to)` with the summed gradient of every worker.
-priv fn adam(mut p: [f32], mut m: [f32], mut v: [f32], g: [f32], lr: f32, limit: f32) {
+/// Adam with the summed gradient of every worker. The engine keeps the first `small` weights in 8 bits, where
+/// 255 stands for one, and the output weights in 8 bits where 64 does: each stays within its limit.
+priv fn adam(mut p: [f32], mut m: [f32], mut v: [f32], g: [f32], lr: f32, small: u64) {
     let b1 = std.simd.f32x8.splat(0.9)
     let c1 = std.simd.f32x8.splat(0.1)
     let b2 = std.simd.f32x8.splat(0.999)
     let c2 = std.simd.f32x8.splat(0.001)
     let eps = std.simd.f32x8.splat(0.00000001)
     let l = std.simd.f32x8.splat(lr)
-    let hi = std.simd.f32x8.splat(limit)
-    let lo = std.simd.f32x8.splat(0.0 - limit)
     let i: u64 = 0
     while i + 8 <= p.len() {
+        let top: f32 = if i < small { 127.0 / 255.0 } else { 1.98 }
+        let hi = std.simd.f32x8.splat(top)
+        let lo = std.simd.f32x8.splat(0.0 - top)
         let gr = std.simd.f32x8.load_slice(g, i)
         let mm = std.simd.f32x8.load_slice(m, i) * b1 + gr * c1
         let vv = std.simd.f32x8.load_slice(v, i) * b2 + gr * gr * c2
@@ -216,15 +218,17 @@ priv fn quant(x: f32, s: f32) -> i64 {
     (if v < 0.0 { v - 0.5 } else { v + 0.5 }).to_i64()
 }
 
-/// Header "HEMO", version 2 and zones, HL; then i16 weights, and i32 output biases, all little-endian.
+/// Header "HEMO", version 3 and zones, HL; then i8 feature weights, i16 feature biases and output weights,
+/// and i32 output biases, all little-endian.
 @overflow(wrap)
 priv fn export(p: [f32], hl: u64, kb: u64) -> Vec<u8> {
     let b = std.bytes.Bytes.with_capacity(param_count(hl, kb) * 2 + 64)
     b.push_str("HEMO")
-    b.push_u32_le((2 | (kb << 8)).to_u32())
+    b.push_u32_le((3 | (kb << 8)).to_u32())
     let fb = 768 * kb * hl
     b.push_u32_le(hl.to_u32())
-    for i in 0..fb + hl { b.push_u16_le(quant(p[i], QA).to_u16()) }
+    for i in 0..fb { b.push_byte(quant(p[i], QA).to_u8()) }
+    for i in fb..fb + hl { b.push_u16_le(quant(p[i], QA).to_u16()) }
     for i in fb + hl..fb + 17 * hl { b.push_u16_le(quant(p[i], QB).to_u16()) }
     for i in 0u64..8 { b.push_u32_le(quant(p[fb + 17 * hl + i], QA * QB).to_u32()) }
     std.bytes.Bytes.into_vec(move b)
@@ -295,7 +299,7 @@ priv fn train(data: [u8], a: Vec<str>) -> bool needs { std.sys.Stdio, std.sys.Fs
         // Gradients are sums over the batch; Adam's step does not depend on that scale.
         let fix = std.f64.sqrt(1.0 - std.f64.pow(0.999, s.to_f64())) / (1.0 - std.f64.pow(0.9, s.to_f64()))
         let lr = lr0 * (warm * (0.01 + 0.99 * cosine) * fix).to_f32()
-        adam(mut p, mut m, mut v, acc, lr, 1.98)
+        adam(mut p, mut m, mut v, acc, lr, fb)
         if s % 1000 == 0 || s == steps {
             let vs: Vec<u64> = []
             for i in 0..held / CHUNK { vs.push(total - held + i * CHUNK) }

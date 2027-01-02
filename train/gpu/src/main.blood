@@ -184,9 +184,10 @@ priv fn quant(x: f32, s: f32) -> i64 {
 priv fn export(p: [f32], hl: u64) -> Vec<u8> {
     let b = std.bytes.Bytes.with_capacity(p.len() * 2 + 64)
     b.push_str("HEMO")
-    b.push_u32_le(2 | (1 << 8))
+    b.push_u32_le(3 | (1 << 8))
     b.push_u32_le(hl.to_u32())
-    for i in 0..769 * hl { b.push_u16_le(quant(p[i], 255.0).to_u16()) }
+    for i in 0..768 * hl { b.push_byte(quant(p[i], 255.0).to_u8()) }
+    for i in 768 * hl..769 * hl { b.push_u16_le(quant(p[i], 255.0).to_u16()) }
     for i in 769 * hl..785 * hl { b.push_u16_le(quant(p[i], 64.0).to_u16()) }
     for i in 0u64..8 { b.push_u32_le(quant(p[785 * hl + i], 16320.0).to_u32()) }
     std.bytes.Bytes.into_vec(move b)

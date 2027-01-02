@@ -21,7 +21,8 @@ and changes between releases.
   when the machine is free. Those matches show where we stand. Only a new version against the one before it
   decides whether a change stays.
 - After touching threads or the table, run a search under `blood build --tsan`.
-- `src/net_data.blood` is generated: `scripts/embed.py nets/NAME.net`.
+- `src/net_data.blood` is generated: `scripts/embed.py nets/NAME.net`. Files up to
+  `v17` have 16-bit weights and only load in the engine of their time.
 - Blood has no formatter yet. Match the surrounding code; `scripts/lint.sh` checks the basics.
 
 ## Provenance: which model, in which harness

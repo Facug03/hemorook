@@ -157,7 +157,9 @@ void main() {
     vec4 vv = v[i] * 0.999 + d * d * 0.001;
     m[i] = mm;
     v[i] = vv;
-    p[i] = clamp(p[i] - rate * mm / (sqrt(vv) + 1e-8), -1.98, 1.98);
+    // The engine keeps the weights of the first layer in 8 bits, where 255 stands for one.
+    float top = i < 192u * H ? 127.0 / 255.0 : 1.98;
+    p[i] = clamp(p[i] - rate * mm / (sqrt(vv) + 1e-8), -top, top);
     g[i] = vec4(0.0);
 }
 "#

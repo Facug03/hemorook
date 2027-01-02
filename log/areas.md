@@ -16,6 +16,6 @@ What would change this: more of our own games, a better mix of scores and result
 
 ## speed: improving
 
-The first profile led to a clear speedup in the network update. A build with a recorded profile gave little and was dropped. Dropping skipped moves in one pass gave a little more. A better use of ARM processors, and rebuilding less when the king changes sides, gave another clear speedup.
+The first profile led to a clear speedup in the network update. A build with a recorded profile gave little and was dropped. Dropping skipped moves in one pass gave a little more. A better use of ARM processors, and rebuilding less when the king changes sides, gave another clear speedup. Keeping the first layer in 8 bits, with a network trained for it, made the engine faster and gave a clear gain on a clock.
 
-What would change this: a network with smaller numbers, or a new compiler release.
+What would change this: a new compiler release, or memory in larger pages.
