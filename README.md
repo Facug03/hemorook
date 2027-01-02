@@ -109,7 +109,7 @@ blood build hemorook.train.main --opt 3 --lto thin -o build/train
 python3 -m venv train/.venv && train/.venv/bin/pip install numpy pyarrow
 train/.venv/bin/python train/fetch.py 0 19                  # first and last download
 cat train/data/evals_*.bin > train/data/all.bin
-build/train train/data/all.bin nets/new.net 1024 600000 0.001 1 8   # units, steps, rate, king zones, threads
+build/train train/data/all.bin nets/new.net 1024 1200000 0.001 1 8   # units, steps, rate, king zones, threads
 python3 scripts/embed.py nets/new.net                       # then build the engine again
 ```
 
@@ -117,7 +117,7 @@ On Linux, [`train/gpu`](train/gpu/src/main.blood) does the same on a graphics ca
 
 ```sh
 cd train/gpu && blood build --opt 3 -o ../../build/train-gpu && cd ../..
-build/train-gpu train/data/all.bin nets/new.net 1024 600000 0.001 32 0.2   # 32 splits each batch; the result of a game counts for 0.2
+build/train-gpu train/data/all.bin nets/new.net 1024 1200000 0.001 32 0.2   # 32 splits each batch; the result of a game counts for 0.2
 ```
 
 The current network also learned from the engine's own games. To add some, before training:
